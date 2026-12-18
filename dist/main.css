@@ -318,7 +318,9 @@ html.lenis {
   transition: opacity var(--nav-duration) var(--nav-ease);
 }
 @media (hover: hover) {
-  .menu__list:hover .menu__link { opacity: 0.4; }
-  .menu__list:hover .menu__link:hover,
-  .menu__list .menu__link:focus-visible { opacity: 1; }
+  /* Alleen dimmen als je echt op een link staat (niet in de ruimte ertussen) */
+  .menu__list:has(.menu__link:hover) .menu__link,
+  .menu__list:has(.menu__link:focus-visible) .menu__link { opacity: 0.35; }
+  .menu__list:has(.menu__link:hover) .menu__link:hover,
+  .menu__list:has(.menu__link:focus-visible) .menu__link:focus-visible { opacity: 1; }
 }
