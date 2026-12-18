@@ -408,3 +408,19 @@ html.lenis {
   .card__arrow-icon,
   .tijdlijn__arrow svg { animation: none !important; }
 }
+
+/* ---------- Bloemkaarten (gewassen op Home, rassen op Tulpen/Lelies): bloem groeit op bij hover ----------
+   Vanaf de onderkant (de steel), zelfde curve als de knoppen. */
+.card__image {
+  transform-origin: 50% 100%;
+  transition: transform calc(var(--nav-duration) * 1.6) var(--nav-ease);
+}
+.card:hover .card__image,
+.card:focus-visible .card__image {
+  transform: scale(1.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card__image { transition: none; }
+  .card:hover .card__image,
+  .card:focus-visible .card__image { transform: none; }
+}
