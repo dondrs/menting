@@ -5,6 +5,7 @@
  * De scroll-bloem leest de Lottie-JSON zelf en tekent de frames op een canvas (geen lottie-web nodig).
  * Smooth scroll via Lenis (in de site-footer vóór dit bestand geladen); zonder Lenis werkt alles met native scroll.
  * Parallax-lagen via [data-parallax="<snelheid>"].
+ * Fotogalerij met thumbnails via [data-slideshow] (GSAP Observer in de site-footer).
  * Paginaovergangen via Barba.js met de shutter uit de navbar (Barba + GSAP CustomEase in de site-footer).
  */
 (function () {
@@ -428,6 +429,7 @@
           initBloemen();
           initParallax();
           initMosaic();
+          initSlideshows();
         },
         enter: function (data) {
           if (lenis) lenis.resize();
@@ -643,6 +645,159 @@
   window.MentingBloem = { init: initBloemen };
 
   /* ------------------------------------------------------------------
+   * Fotogalerij met thumbnails (homepage), naar Osmo "Parallax Image Gallery with Thumbnails",
+   * maar met een horizontale shutter als overgang.
+   * Markup (Webflow):
+   *   [data-slideshow="wrap"]
+   *     [data-slideshow="slide"] (.is--current = zichtbaar)
+   *       [data-slideshow="parallax"]   binnenlaag met de foto
+   *     [data-slideshow="shutter"] > [data-slideshow="band"] ×n   verticale lamellen
+   *     [data-slideshow="thumb"] (.is--current)                    thumbnails, zelfde volgorde
+   *     [data-slideshow="prev"] / [data-slideshow="next"]          pijlknoppen
+   * Overgang: lamellen schuiven vanaf de kant waar je naartoe gaat dicht, de foto wisselt,
+   * en de lamellen trekken naar de andere kant weg; de foto zelf schuift licht mee (parallax).
+   * Navigeren: thumbnails, pijlen, slepen/swipen, horizontaal scrollen (GSAP Observer).
+   * ------------------------------------------------------------------ */
+  var slideshows = [];
+
+  function initSlideshows(root) {
+    var gsap = window.gsap;
+    slideshows = slideshows.filter(function (s) {
+      if (document.documentElement.contains(s.el)) return true;
+      s.destroy();
+      return false;
+    });
+    if (!gsap) return;
+    var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var scope = root || document;
+
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-slideshow="wrap"]'), function (el) {
+      if (el.hasAttribute('data-slideshow-ready')) return;
+      el.setAttribute('data-slideshow-ready', '');
+
+      var q = function (sel) { return Array.prototype.slice.call(el.querySelectorAll(sel)); };
+      var slides = q('[data-slideshow="slide"]');
+      var inner = q('[data-slideshow="parallax"]');
+      var thumbs = q('[data-slideshow="thumb"]');
+      var bands = q('[data-slideshow="band"]');
+      var length = slides.length;
+      if (length < 2) return;
+
+      var current = Math.max(0, slides.findIndex(function (s) { return s.classList.contains('is--current'); }));
+      var animating = false;
+      var observer = null;
+      var T = { cover: 0.45, reveal: 0.75, stagger: 0.2 };
+
+      function setCurrent(i) {
+        slides.forEach(function (s, n) { s.classList.toggle('is--current', n === i); });
+        thumbs.forEach(function (t, n) {
+          t.classList.toggle('is--current', n === i);
+          t.setAttribute('aria-current', n === i ? 'true' : 'false');
+        });
+      }
+      setCurrent(current);
+
+      // Clip-paths per richting: 1 = volgende (lamellen komen van rechts), -1 = vorige (van links).
+      function clips(dir) {
+        var right = dir === 1;
+        return {
+          start: right ? 'polygon(100% 0%, 100% 0%, 100% 100%, 100% 100%)' : 'polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)',
+          full: 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)',
+          end: right ? 'polygon(-2% 0%, -2% 0%, -2% 100%, -2% 100%)' : 'polygon(102% 0%, 102% 0%, 102% 100%, 102% 100%)'
+        };
+      }
+
+      function navigate(direction, target) {
+        if (animating) return;
+        var next = typeof target === 'number' ? target
+          : (current + direction + length) % length;
+        if (next === current) return;
+        var prev = current;
+        current = next;
+
+        if (reduce || !bands.length) {
+          setCurrent(next);
+          return;
+        }
+
+        animating = true;
+        if (observer) observer.disable();
+        var c = clips(direction);
+        var from = direction === 1 ? 'end' : 'start';
+        thumbs.forEach(function (t, n) { t.classList.toggle('is--current', n === next); });
+
+        gsap.timeline({
+          onComplete: function () {
+            animating = false;
+            gsap.set(inner[prev], { clearProps: 'transform' });
+            if (observer) setTimeout(function () { observer.enable(); }, 200);
+          }
+        })
+          // Dicht: lamellen schuiven vanaf de kant waar je naartoe gaat dicht, huidige foto schuift weg.
+          .set(bands, { scaleX: 1.02, xPercent: direction * 50, clipPath: c.start }, 0)
+          .to(bands, {
+            duration: T.cover, ease: 'power3.in', xPercent: 0, clipPath: c.full,
+            stagger: { amount: T.stagger, from: from }
+          }, 0)
+          .to(inner[prev], { xPercent: -direction * 12, duration: T.cover + T.stagger, ease: 'power3.in' }, 0)
+          // Wissel achter de lamellen
+          .call(function () { setCurrent(next); })
+          .set(inner[next], { xPercent: direction * 12 })
+          // Open: lamellen trekken naar de andere kant weg, nieuwe foto schuift op zijn plek.
+          .to(bands, {
+            duration: T.reveal, ease: 'expo.out', xPercent: -direction * 50, clipPath: c.end,
+            stagger: { amount: T.stagger, from: from }
+          })
+          .to(inner[next], { xPercent: 0, duration: T.reveal + T.stagger, ease: 'expo.out' }, '<');
+      }
+
+      function onThumb(event) {
+        var i = thumbs.indexOf(event.currentTarget);
+        if (i < 0 || i === current) return;
+        navigate(i > current ? 1 : -1, i);
+      }
+      thumbs.forEach(function (t) { t.addEventListener('click', onThumb); });
+
+      var prevBtn = el.querySelector('[data-slideshow="prev"]');
+      var nextBtn = el.querySelector('[data-slideshow="next"]');
+      var onPrev = function () { navigate(-1); };
+      var onNext = function () { navigate(1); };
+      if (prevBtn) prevBtn.addEventListener('click', onPrev);
+      if (nextBtn) nextBtn.addEventListener('click', onNext);
+
+      if (window.Observer) {
+        gsap.registerPlugin(window.Observer);
+        observer = window.Observer.create({
+          target: el,
+          type: 'wheel,touch,pointer',
+          onLeft: function () { navigate(1); },
+          onRight: function () { navigate(-1); },
+          onWheel: function (self) {
+            var e = self.event;
+            if (!e || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+            if (e.deltaX > 50) navigate(1);
+            else if (e.deltaX < -50) navigate(-1);
+          },
+          wheelSpeed: -1,
+          tolerance: 10,
+          dragMinimum: 10,
+          ignore: '[data-slideshow="thumb"], [data-slideshow="prev"], [data-slideshow="next"]'
+        });
+      }
+
+      slideshows.push({
+        el: el,
+        destroy: function () {
+          if (observer) observer.kill();
+          thumbs.forEach(function (t) { t.removeEventListener('click', onThumb); });
+          if (prevBtn) prevBtn.removeEventListener('click', onPrev);
+          if (nextBtn) nextBtn.removeEventListener('click', onNext);
+        }
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------
    * Mozaïek met wisselende foto's (homepage, "Kwaliteit & duurzaamheid")
    * Markup (Webflow):
    *   [data-mosaic]                       het raster
@@ -824,6 +979,7 @@
     initBloemen();
     initParallax();
     initMosaic();
+    initSlideshows();
     Array.prototype.forEach.call(document.querySelectorAll('[data-menu]'), function (menu) {
       menu.setAttribute('data-lenis-prevent', '');
     });
