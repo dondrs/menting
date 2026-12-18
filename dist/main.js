@@ -468,6 +468,7 @@
     });
 
     barba.hooks.after(function () {
+      initExcludeCurrent();
       if (lenis) lenis.resize();
       nav.update();
       nextDoc = null;
@@ -727,6 +728,19 @@
    * en klikken op een kaart werken ook.
    * ------------------------------------------------------------------ */
   var sliders = [];
+
+  /* ---------- CMS-lijsten: huidig item weglaten ----------
+   Op een CMS-pagina (bijv. vacature) toont "Andere vacatures" niet de vacature waar je op staat.
+   Markup: Collection List met [data-exclude-current]; werkt zodra de kaartlink op 'huidig item' staat. */
+  function initExcludeCurrent(root) {
+    var scope = root || document;
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-exclude-current]'), function (list) {
+      Array.prototype.forEach.call(list.children, function (item) {
+        var a = item.matches('a[href]') ? item : item.querySelector('a[href]');
+        if (a && a.getAttribute('href') !== '#' && a.pathname === window.location.pathname) item.remove();
+      });
+    });
+  }
 
   function initSliders(root) {
     var gsap = window.gsap;
@@ -1408,6 +1422,7 @@
     initDragScroll();
     initSliders();
     initFooterParallax();
+    initExcludeCurrent();
     Array.prototype.forEach.call(document.querySelectorAll('[data-menu]'), function (menu) {
       menu.setAttribute('data-lenis-prevent', '');
     });

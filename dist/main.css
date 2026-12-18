@@ -443,12 +443,26 @@ html.lenis {
    Webflow geeft een leeg CMS-veld de class w-dyn-bind-empty; dan de hele regel (label + lijn) weg. */
 .ras-specs__row:has(.w-dyn-bind-empty) { display: none; }
 
-/* ---------- Vacature-detail ----------
+/* ---------- Vacature-detail (volgens XD "Vacature detailpagina") ----------
    Webflow kan via de API geen stijlen op elementen binnen een rich text of op de 'current'-staat
    van tabs zetten; daarom staan deze hier. Kleuren en lettertype komen uit de Webflow-variabelen. */
 
-/* Tabs: actieve tab vol, de rest gedimd (basisstijl staat in Webflow op .vacature-tabs__link) */
-.vacature-tabs__link.w--current { opacity: 1; background-color: transparent; }
+/* Tabs: actieve tab krijgt een donkere balk op de verticale scheidingslijn */
+.vacature-tabs__link.w--current { background-color: transparent; }
+.vacature-tabs__link::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -2px;
+  width: 3px;
+  height: 6.25em;
+  background-color: var(--_basis---groen--800, #1d3b1e);
+  transform: scaleY(0);
+  transform-origin: 50% 0;
+  transition: transform var(--nav-duration) var(--nav-ease);
+}
+.vacature-tabs__link.w--current::after { transform: scaleY(1); }
+@media screen and (max-width: 991px) { .vacature-tabs__link::after { display: none; } }
 
 /* Inhoud van de tabs (rich text) */
 .vacature-rte > :first-child { margin-top: 0; }
@@ -456,60 +470,41 @@ html.lenis {
   margin: 0 0 0.75em;
   font-family: var(--_basis---font--heading, "Bree Serif"), serif;
   font-weight: 400;
-  font-size: 1.75em;
-  line-height: 1.15;
+  font-size: 1.5em;
+  line-height: 1.2;
 }
-.vacature-rte ul { margin: 0; padding: 0; list-style: none; }
-.vacature-rte li {
-  position: relative;
-  padding: 0.875em 0 0.875em 1.75em;
-  border-bottom: 1px solid rgba(15, 32, 21, 0.12);
-}
-.vacature-rte li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 1.45em;
-  width: 0.5em;
-  height: 0.5em;
-  border-radius: 0.125em;
-  background-color: var(--_basis---groen--700, #2a5a2c);
-}
+.vacature-rte p { margin: 0 0 1.5em; }
+.vacature-rte ul { margin: 0 0 1.5em; padding-left: 1.25em; }
+.vacature-rte li { margin: 0 0 0.15em; padding-left: 0.25em; }
+.vacature-rte > :last-child { margin-bottom: 0; }
 
-/* Werkdag-tijdlijn (rich text: per alinea <strong>tijd</strong> + omschrijving) */
-.werkdag-rte { position: relative; padding-left: 2em; }
-.werkdag-rte::before {
-  content: "";
-  position: absolute;
-  left: 0.3125em;
-  top: 0.6em;
-  bottom: 0.6em;
-  width: 1px;
-  background-color: rgba(15, 32, 21, 0.2);
+/* Werkdag-tijdlijn. Rich text per moment: <p><strong>tijd</strong></p><h4>titel</h4><p>tekst</p> */
+.werkdag-rte {
+  display: grid;
+  grid-template-columns: 6em 1fr;
+  column-gap: 0;
+  align-items: start;
 }
-.werkdag-rte p {
-  position: relative;
-  display: flex;
-  align-items: baseline;
-  column-gap: 1.25em;
-  margin: 0;
-  padding: 0 0 1.5em;
+.werkdag-rte p { grid-column: 2; margin: 0 0 3em; line-height: 1.5; }
+.werkdag-rte p:has(> strong:only-child) {
+  grid-column: 1;
+  grid-row: span 2;
+  justify-self: start;
+  margin: 0.15em 0 0;
+  padding: 0.35em 0.7em;
+  border-radius: 0.125em;
+  background-color: var(--_basis---menu--tekst, #d4ecd5);
+  color: var(--_basis---groen--600, #3e7a4c);
+  font-size: 0.9375em;
+  line-height: 1.3;
 }
-.werkdag-rte p:last-child { padding-bottom: 0; }
-.werkdag-rte p::before {
-  content: "";
-  position: absolute;
-  left: -2em;
-  top: 0.45em;
-  width: 0.625em;
-  height: 0.625em;
-  border-radius: 50%;
-  background-color: var(--_basis---groen--800, #1d3b1e);
-  box-shadow: 0 0 0 0.3125em var(--_basis---menu--tekst, #d4ecd5);
-}
-.werkdag-rte strong {
-  flex: 0 0 3.25em;
+.werkdag-rte p:has(> strong:only-child) strong { font-weight: 700; }
+.werkdag-rte h4 {
+  grid-column: 2;
+  margin: 0 0 0.25em;
   font-family: var(--_basis---font--heading, "Bree Serif"), serif;
   font-weight: 400;
-  color: var(--_basis---groen--700, #2a5a2c);
+  font-size: 1.5em;
+  line-height: 1.2;
 }
+.werkdag-rte > p:last-child { margin-bottom: 0; }
