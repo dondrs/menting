@@ -442,3 +442,74 @@ html.lenis {
 /* ---------- Rasdetail: lege gegevensregels verbergen ----------
    Webflow geeft een leeg CMS-veld de class w-dyn-bind-empty; dan de hele regel (label + lijn) weg. */
 .ras-specs__row:has(.w-dyn-bind-empty) { display: none; }
+
+/* ---------- Vacature-detail ----------
+   Webflow kan via de API geen stijlen op elementen binnen een rich text of op de 'current'-staat
+   van tabs zetten; daarom staan deze hier. Kleuren en lettertype komen uit de Webflow-variabelen. */
+
+/* Tabs: actieve tab vol, de rest gedimd (basisstijl staat in Webflow op .vacature-tabs__link) */
+.vacature-tabs__link.w--current { opacity: 1; background-color: transparent; }
+
+/* Inhoud van de tabs (rich text) */
+.vacature-rte > :first-child { margin-top: 0; }
+.vacature-rte h3 {
+  margin: 0 0 0.75em;
+  font-family: var(--_basis---font--heading, "Bree Serif"), serif;
+  font-weight: 400;
+  font-size: 1.75em;
+  line-height: 1.15;
+}
+.vacature-rte ul { margin: 0; padding: 0; list-style: none; }
+.vacature-rte li {
+  position: relative;
+  padding: 0.875em 0 0.875em 1.75em;
+  border-bottom: 1px solid rgba(15, 32, 21, 0.12);
+}
+.vacature-rte li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 1.45em;
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 0.125em;
+  background-color: var(--_basis---groen--700, #2a5a2c);
+}
+
+/* Werkdag-tijdlijn (rich text: per alinea <strong>tijd</strong> + omschrijving) */
+.werkdag-rte { position: relative; padding-left: 2em; }
+.werkdag-rte::before {
+  content: "";
+  position: absolute;
+  left: 0.3125em;
+  top: 0.6em;
+  bottom: 0.6em;
+  width: 1px;
+  background-color: rgba(15, 32, 21, 0.2);
+}
+.werkdag-rte p {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  column-gap: 1.25em;
+  margin: 0;
+  padding: 0 0 1.5em;
+}
+.werkdag-rte p:last-child { padding-bottom: 0; }
+.werkdag-rte p::before {
+  content: "";
+  position: absolute;
+  left: -2em;
+  top: 0.45em;
+  width: 0.625em;
+  height: 0.625em;
+  border-radius: 50%;
+  background-color: var(--_basis---groen--800, #1d3b1e);
+  box-shadow: 0 0 0 0.3125em var(--_basis---menu--tekst, #d4ecd5);
+}
+.werkdag-rte strong {
+  flex: 0 0 3.25em;
+  font-family: var(--_basis---font--heading, "Bree Serif"), serif;
+  font-weight: 400;
+  color: var(--_basis---groen--700, #2a5a2c);
+}
