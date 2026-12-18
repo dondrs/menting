@@ -49,13 +49,17 @@
     var panel = navbar.querySelector('[data-transition-panel]');
     var shutters = panel ? Array.prototype.slice.call(panel.querySelectorAll('[data-transition-shutter]')) : [];
     var linkParts = menu.querySelectorAll('.menu__number, .menu__label');
-    var fades = menu.querySelectorAll('.menu__credit, .menu__legal-item');
+    var footerParts = menu.querySelectorAll('.menu__credit, .menu__legal-item');
+    var baan = menu.querySelector('.menu__baan');
     var logo = navbar.querySelector('.navbar__logo');
     var isOpen = false;
     var tl = null;
 
     // Timing (shutter naar Osmo "Shutter Page Transition"): duur per lamel + totale spreiding
-    var T = { shutter: 0.5, shutterStagger: 0.3, links: 0.9, linkStagger: 0.05, out: 0.3 };
+    // Menu-inhoud start al terwijl de shutter de laatste lamellen dichttrekt (contentAt),
+    // onderste eerst, zodat alles in één beweging binnenkomt.
+    var T = { shutter: 0.5, shutterStagger: 0.3, contentAt: 0.62, links: 0.75, linkStagger: 0.04, out: 0.3 };
+    var CLIP_HIDDEN_BELOW = 'inset(0% 0% 100% 0%)';
     var CLIP_OPEN_BOTTOM = 'polygon(0% 100%, 100% 100%, 100% 100%, 0% 100%)';
     var CLIP_FULL = 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)';
     var CLIP_OPEN_TOP = 'polygon(0% 0%, 100% 0%, 100% -2%, 0% -2%)';
@@ -63,6 +67,8 @@
     function showMenu(on) {
       menu.style.display = on ? 'flex' : 'none';
       if (gsap) gsap.set(menu, { autoAlpha: on ? 1 : 0 });
+      // Achtergrond komt tijdens de animatie van de shutter; zonder animatie geldt de Webflow-kleur.
+      if (!on) menu.style.backgroundColor = '';
     }
 
     function setA11y(open) {
@@ -158,16 +164,21 @@
       }
       if (tl) tl.kill();
       menu.style.display = 'flex';
+      menu.style.backgroundColor = 'transparent'; // de shutter is de achtergrond
       gsap.set(menu, { autoAlpha: 0 });
       gsap.set(linkParts, { yPercent: 120, rotate: 0 });
-      gsap.set(fades, { autoAlpha: 0, yPercent: 50 });
+      gsap.set(footerParts, { yPercent: 100, clipPath: CLIP_HIDDEN_BELOW });
+      if (baan) gsap.set(baan, { clipPath: CLIP_OPEN_BOTTOM });
 
       tl = gsap.timeline()
-        .add(cover())
-        .set(menu, { autoAlpha: 1 })
-        // Recht omhoog, onderste link eerst (zelfde ritme als de shutter)
-        .to(linkParts, { yPercent: 0, duration: T.links, stagger: { each: T.linkStagger, from: 'end' }, ease: 'expo.out' })
-        .to(fades, { autoAlpha: 1, yPercent: 0, duration: 0.6, stagger: 0.04, ease: 'expo.out' }, '<0.1');
+        .add(cover(), 0)
+        .set(menu, { autoAlpha: 1 }, T.contentAt)
+        // Lichte baan schuift als extra lamel van onder dicht
+        .to(baan || [], { clipPath: CLIP_FULL, duration: T.links, ease: 'expo.out' }, T.contentAt)
+        // Links recht omhoog, onderste eerst (zelfde ritme als de shutter)
+        .to(linkParts, { yPercent: 0, duration: T.links, stagger: { each: T.linkStagger, from: 'end' }, ease: 'expo.out' }, T.contentAt + 0.05)
+        // Onderregel (credit, privacy) op dezelfde manier
+        .to(footerParts, { yPercent: 0, clipPath: 'inset(0% 0% 0% 0%)', duration: T.links, stagger: { each: T.linkStagger, from: 'end' }, ease: 'expo.out' }, T.contentAt + 0.1);
     }
 
     // Menu-inhoud weg, menu weg; de shutter blijft dicht (keepCovered) of gaat open.
@@ -189,8 +200,9 @@
       if (tl) tl.kill();
       setCovered(); // panelen staan (onzichtbaar) dicht achter het menu
       tl = gsap.timeline()
-        .to(linkParts, { yPercent: -120, duration: T.out, stagger: 0.02, ease: 'power2.in' }, 0)
-        .to(fades, { autoAlpha: 0, duration: T.out * 0.8 }, 0)
+        .to(linkParts, { yPercent: -120, duration: T.out, stagger: 0.02, ease: 'power3.in' }, 0)
+        .to(footerParts, { yPercent: -100, clipPath: 'inset(100% 0% 0% 0%)', duration: T.out, stagger: 0.02, ease: 'power3.in' }, 0)
+        .to(baan || [], { clipPath: CLIP_OPEN_TOP, duration: T.out + 0.05, ease: 'power3.in' }, 0.05)
         .call(function () { showMenu(false); });
       if (!keepCovered) tl.add(reveal());
       return tl.then ? tl.then() : Promise.resolve();
@@ -654,10 +666,12 @@
    *       [data-slideshow="parallax"]   binnenlaag met de foto
    *     [data-slideshow="shutter"] > [data-slideshow="band"] ×n   verticale lamellen
    *     [data-slideshow="thumb"] (.is--current)                    thumbnails, zelfde volgorde
-   *     [data-slideshow="prev"] / [data-slideshow="next"]          pijlknoppen
+   *       [data-slideshow="progress"]                              timerlijn in de thumbnail
    * Overgang: lamellen schuiven vanaf de kant waar je naartoe gaat dicht, de foto wisselt,
    * en de lamellen trekken naar de andere kant weg; de foto zelf schuift licht mee (parallax).
-   * Navigeren: thumbnails, pijlen, slepen/swipen, horizontaal scrollen (GSAP Observer).
+   * Navigeren: thumbnails, slepen/swipen, horizontaal scrollen (GSAP Observer), en een timer
+   * (elke AUTOPLAY seconden de volgende foto; de lijn in de actieve thumbnail loopt vol).
+   * Timer pauzeert buiten beeld en in een verborgen tabblad. Hover op een thumbnail: foto zoomt in.
    * ------------------------------------------------------------------ */
   var slideshows = [];
 
@@ -681,6 +695,11 @@
       var inner = q('[data-slideshow="parallax"]');
       var thumbs = q('[data-slideshow="thumb"]');
       var bands = q('[data-slideshow="band"]');
+      var progress = thumbs.map(function (t) { return t.querySelector('[data-slideshow="progress"]'); });
+      var thumbImages = thumbs.map(function (t) { return t.querySelector('img'); });
+      var AUTOPLAY = 6;
+      var timer = null;
+      var inView = false;
       var length = slides.length;
       if (length < 2) return;
 
@@ -708,6 +727,33 @@
         };
       }
 
+      // Timer: lijn in de actieve thumbnail loopt vol, daarna volgende foto.
+      function startTimer() {
+        if (timer) timer.kill();
+        gsap.set(progress.filter(Boolean), { scaleX: 0 });
+        var bar = progress[current];
+        timer = gsap.to(bar || {}, {
+          scaleX: 1, duration: AUTOPLAY, ease: 'none',
+          onComplete: function () { navigate(1); }
+        });
+        if (!inView || document.hidden) timer.pause();
+      }
+      function stopTimer() {
+        if (timer) { timer.kill(); timer = null; }
+        // Lijn van de vorige foto trekt strak weg (zelfde ease als de shutter)
+        gsap.to(progress.filter(Boolean), { scaleX: 0, duration: 0.45, ease: 'power3.in', overwrite: true });
+      }
+      function syncTimer() {
+        if (!timer) return;
+        if (inView && !document.hidden) timer.resume(); else timer.pause();
+      }
+      var io = new IntersectionObserver(function (entries) {
+        inView = entries[0].isIntersecting;
+        syncTimer();
+      }, { threshold: 0.25 });
+      io.observe(el);
+      document.addEventListener('visibilitychange', syncTimer);
+
       function navigate(direction, target) {
         if (animating) return;
         var next = typeof target === 'number' ? target
@@ -718,9 +764,11 @@
 
         if (reduce || !bands.length) {
           setCurrent(next);
+          startTimer();
           return;
         }
 
+        stopTimer();
         animating = true;
         if (observer) observer.disable();
         var c = clips(direction);
@@ -731,6 +779,7 @@
           onComplete: function () {
             animating = false;
             gsap.set(inner[prev], { clearProps: 'transform' });
+            startTimer();
             if (observer) setTimeout(function () { observer.enable(); }, 200);
           }
         })
@@ -752,7 +801,7 @@
           .to(inner[next], { xPercent: 0, duration: T.reveal + T.stagger, ease: 'expo.out' }, '<');
       }
 
-      // Thumbs/pijlen zijn in Webflow links met href="#": klik niet laten doorgaan naar
+      // Thumbs zijn in Webflow links met href="#": klik niet laten doorgaan naar
       // de browser, Lenis (anchors) of de 'naar boven'-afhandeling, anders schiet de pagina naar de hero.
       function stop(event) {
         event.preventDefault();
@@ -766,12 +815,19 @@
       }
       thumbs.forEach(function (t) { t.addEventListener('click', onThumb); });
 
-      var prevBtn = el.querySelector('[data-slideshow="prev"]');
-      var nextBtn = el.querySelector('[data-slideshow="next"]');
-      var onPrev = function (event) { stop(event); navigate(-1); };
-      var onNext = function (event) { stop(event); navigate(1); };
-      if (prevBtn) prevBtn.addEventListener('click', onPrev);
-      if (nextBtn) nextBtn.addEventListener('click', onNext);
+      // Hover: foto in de thumbnail zoomt rustig in (helderheid regelt Webflow via :hover).
+      function onEnter(event) {
+        var img = thumbImages[thumbs.indexOf(event.currentTarget)];
+        if (img && !reduce) gsap.to(img, { scale: 1.15, duration: 0.6, ease: EASE, overwrite: 'auto' });
+      }
+      function onLeave(event) {
+        var img = thumbImages[thumbs.indexOf(event.currentTarget)];
+        if (img && !reduce) gsap.to(img, { scale: 1, duration: 0.6, ease: EASE, overwrite: 'auto' });
+      }
+      thumbs.forEach(function (t) {
+        t.addEventListener('mouseenter', onEnter);
+        t.addEventListener('mouseleave', onLeave);
+      });
 
       if (window.Observer) {
         gsap.registerPlugin(window.Observer);
@@ -789,17 +845,24 @@
           wheelSpeed: -1,
           tolerance: 10,
           dragMinimum: 10,
-          ignore: '[data-slideshow="thumb"], [data-slideshow="prev"], [data-slideshow="next"]'
+          ignore: '[data-slideshow="thumb"]'
         });
       }
+
+      startTimer();
 
       slideshows.push({
         el: el,
         destroy: function () {
           if (observer) observer.kill();
-          thumbs.forEach(function (t) { t.removeEventListener('click', onThumb); });
-          if (prevBtn) prevBtn.removeEventListener('click', onPrev);
-          if (nextBtn) nextBtn.removeEventListener('click', onNext);
+          if (timer) timer.kill();
+          io.disconnect();
+          document.removeEventListener('visibilitychange', syncTimer);
+          thumbs.forEach(function (t) {
+            t.removeEventListener('click', onThumb);
+            t.removeEventListener('mouseenter', onEnter);
+            t.removeEventListener('mouseleave', onLeave);
+          });
         }
       });
     });
