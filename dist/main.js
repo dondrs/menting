@@ -443,6 +443,7 @@
           initParallax();
           initMosaic();
           initSlideshows();
+          initShutterScroll();
         },
         enter: function (data) {
           if (lenis) lenis.resize();
@@ -458,6 +459,8 @@
     });
 
     barba.hooks.after(function () {
+      // Posities opnieuw meten nu de nieuwe pagina op zijn plek staat
+      if (window.ScrollTrigger) window.ScrollTrigger.refresh();
       if (lenis) lenis.resize();
       nav.update();
       nextDoc = null;
@@ -656,6 +659,59 @@
   }
 
   window.MentingBloem = { init: initBloemen };
+
+
+  /* ------------------------------------------------------------------
+   * Shutter bij het wegscrollen van een hero, naar Osmo "Shutter Scroll Transition" (mode: cover).
+   * Markup (Webflow, alleen in heroes):
+   *   [data-shutter-scroll-transition]          strook onderaan de hero (class shutter-scroll),
+   *                                              kleur = kleur van de sectie eronder (Webflow: color)
+   *     [data-shutter-scroll-panel]
+   *       [data-shutter-scroll-row] ×n            lamellen (scaleY 0 in Webflow)
+   * Tijdens het wegscrollen van de hero groeien de lamellen van onder naar boven dicht,
+   * onderste eerst, gekoppeld aan de scroll (scrub). Optioneel: data-scroll-start / data-scroll-end.
+   * ------------------------------------------------------------------ */
+  var shutterScrolls = [];
+
+  function initShutterScroll(root) {
+    var gsap = window.gsap;
+    var ST = window.ScrollTrigger;
+    shutterScrolls = shutterScrolls.filter(function (tl) {
+      var el = tl.scrollTrigger && tl.scrollTrigger.trigger;
+      if (el && document.documentElement.contains(el)) return true;
+      if (tl.scrollTrigger) tl.scrollTrigger.kill();
+      tl.kill();
+      return false;
+    });
+    if (!gsap || !ST) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    gsap.registerPlugin(ST);
+
+    var scope = root || document;
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-shutter-scroll-transition]'), function (wrapper) {
+      if (wrapper.hasAttribute('data-shutter-scroll-ready')) return;
+      wrapper.setAttribute('data-shutter-scroll-ready', '');
+      var rows = wrapper.querySelectorAll('[data-shutter-scroll-row]');
+      if (!rows.length) return;
+      var section = wrapper.closest('section') || wrapper.parentElement;
+
+      gsap.set(rows, { scaleY: 0, transformOrigin: '50% 100%' });
+      var tl = gsap.timeline({
+        scrollTrigger: {
+          trigger: section,
+          start: wrapper.getAttribute('data-scroll-start') || 'bottom bottom',
+          end: wrapper.getAttribute('data-scroll-end') || 'bottom top',
+          scrub: 0.3,
+          invalidateOnRefresh: true
+        }
+      }).to(rows, {
+        scaleY: 1, duration: 0.1, ease: 'none',
+        stagger: { each: 0.01, from: 'end' }
+      });
+      shutterScrolls.push(tl);
+    });
+    ST.refresh();
+  }
 
   /* ------------------------------------------------------------------
    * Fotogalerij met thumbnails (homepage), naar Osmo "Parallax Image Gallery with Thumbnails",
@@ -1040,8 +1096,14 @@
       requestAnimationFrame(raf);
     }
 
+    // ScrollTrigger laten meelopen met Lenis
+    if (window.ScrollTrigger) lenis.on('scroll', window.ScrollTrigger.update);
+
     // Afbeeldingen/fonts kunnen de paginahoogte nog veranderen.
-    window.addEventListener('load', function () { lenis.resize(); });
+    window.addEventListener('load', function () {
+      lenis.resize();
+      if (window.ScrollTrigger) window.ScrollTrigger.refresh();
+    });
   }
 
   function init() {
@@ -1051,6 +1113,7 @@
     initParallax();
     initMosaic();
     initSlideshows();
+    initShutterScroll();
     Array.prototype.forEach.call(document.querySelectorAll('[data-menu]'), function (menu) {
       menu.setAttribute('data-lenis-prevent', '');
     });
