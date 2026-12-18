@@ -741,10 +741,20 @@
     Array.prototype.forEach.call(scope.querySelectorAll('[data-slider]'), function (el) {
       if (el.hasAttribute('data-slider-ready')) return;
       var track = el.querySelector('[data-slider-track]');
-      // CMS-slider (andere rassen): de kaart van de pagina waar je op staat eruit halen
+      // CMS-slider (andere rassen): alleen hetzelfde gewas (lelies bij lelies, tulpen bij tulpen),
+      // zonder het ras van de pagina zelf, maximaal 12 kaarten.
+      // Webflow kan op een optieveld niet filteren op 'huidig item'; het gewas staat verborgen in
+      // [data-ras-gewas="page"] (hero) en [data-ras-gewas="item"] (elke kaart).
+      var pageGewas = scope.querySelector('[data-ras-gewas="page"]');
+      var gewas = pageGewas ? pageGewas.textContent.trim() : '';
+      var kept = 0;
       Array.prototype.forEach.call(el.querySelectorAll('[data-slider-item]'), function (item) {
         var a = item.querySelector('a[href]');
-        if (a && a.pathname === window.location.pathname && a.getAttribute('href') !== '#') item.remove();
+        var mark = item.querySelector('[data-ras-gewas="item"]');
+        var drop = (a && a.pathname === window.location.pathname && a.getAttribute('href') !== '#') ||
+          (gewas && mark && mark.textContent.trim() !== gewas) ||
+          (mark && kept >= 12);
+        if (drop) item.remove(); else if (mark) kept++;
       });
       var items = Array.prototype.slice.call(el.querySelectorAll('[data-slider-item]'));
       if (!track || !items.length) return;
