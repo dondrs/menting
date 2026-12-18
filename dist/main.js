@@ -445,6 +445,7 @@
           initSlideshows();
           initShutterScroll();
           initDragScroll();
+          initSliders();
         },
         enter: function (data) {
           if (lenis) lenis.resize();
@@ -704,6 +705,72 @@
         if (moved) { event.preventDefault(); event.stopPropagation(); moved = false; }
       }, true);
       el.addEventListener('dragstart', function (event) { event.preventDefault(); });
+    });
+  }
+
+
+  /* ------------------------------------------------------------------
+   * Kaartenslider met pijlen (tijdlijn op Over ons).
+   * Markup (Webflow):
+   *   [data-slider]
+   *     [data-slider-track] (ook [data-drag-scroll], overflow-x: auto + scroll-snap)
+   *       [data-slider-item] ×n
+   *     [data-slider-prev] / [data-slider-next]   (links met href="#")
+   * Pijl = één kaart verder, met dezelfde 'osmo'-curve als de rest van de site.
+   * Aan het begin/eind krijgt de pijl de combo-class is--disabled (Webflow).
+   * ------------------------------------------------------------------ */
+  function initSliders(root) {
+    var gsap = window.gsap;
+    var scope = root || document;
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-slider]'), function (el) {
+      if (el.hasAttribute('data-slider-ready')) return;
+      el.setAttribute('data-slider-ready', '');
+      var track = el.querySelector('[data-slider-track]');
+      var items = Array.prototype.slice.call(el.querySelectorAll('[data-slider-item]'));
+      var prev = el.querySelector('[data-slider-prev]');
+      var next = el.querySelector('[data-slider-next]');
+      if (!track || !items.length) return;
+
+      function padLeft() { return parseFloat(getComputedStyle(track).paddingLeft) || 0; }
+      function maxLeft() { return track.scrollWidth - track.clientWidth; }
+      function update() {
+        var left = track.scrollLeft;
+        if (prev) prev.classList.toggle('is--disabled', left <= 2);
+        if (next) next.classList.toggle('is--disabled', left >= maxLeft() - 2);
+      }
+      function go(dir) {
+        var left = track.scrollLeft;
+        var pad = padLeft();
+        var positions = items.map(function (item) { return item.offsetLeft - track.offsetLeft - pad; });
+        var target;
+        if (dir > 0) {
+          target = positions.filter(function (x) { return x > left + 4; })[0];
+          if (target === undefined) target = maxLeft();
+        } else {
+          var before = positions.filter(function (x) { return x < left - 4; });
+          target = before.length ? before[before.length - 1] : 0;
+        }
+        target = Math.max(0, Math.min(maxLeft(), target));
+        if (!gsap) { track.scrollTo({ left: target, behavior: 'smooth' }); return; }
+        track.style.scrollSnapType = 'none';
+        gsap.to(track, {
+          scrollLeft: target, duration: 0.8, ease: EASE, overwrite: true,
+          onComplete: function () { track.style.scrollSnapType = ''; track.scrollLeft = target; update(); }
+        });
+      }
+      function bind(btn, dir) {
+        if (!btn) return;
+        btn.addEventListener('click', function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          go(dir);
+        });
+      }
+      bind(prev, -1);
+      bind(next, 1);
+      track.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update);
+      update();
     });
   }
 
@@ -1161,6 +1228,7 @@
     initSlideshows();
     initShutterScroll();
     initDragScroll();
+    initSliders();
     Array.prototype.forEach.call(document.querySelectorAll('[data-menu]'), function (menu) {
       menu.setAttribute('data-lenis-prevent', '');
     });
