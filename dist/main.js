@@ -752,7 +752,14 @@
           .to(inner[next], { xPercent: 0, duration: T.reveal + T.stagger, ease: 'expo.out' }, '<');
       }
 
+      // Thumbs/pijlen zijn in Webflow links met href="#": klik niet laten doorgaan naar
+      // de browser, Lenis (anchors) of de 'naar boven'-afhandeling, anders schiet de pagina naar de hero.
+      function stop(event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       function onThumb(event) {
+        stop(event);
         var i = thumbs.indexOf(event.currentTarget);
         if (i < 0 || i === current) return;
         navigate(i > current ? 1 : -1, i);
@@ -761,8 +768,8 @@
 
       var prevBtn = el.querySelector('[data-slideshow="prev"]');
       var nextBtn = el.querySelector('[data-slideshow="next"]');
-      var onPrev = function () { navigate(-1); };
-      var onNext = function () { navigate(1); };
+      var onPrev = function (event) { stop(event); navigate(-1); };
+      var onNext = function (event) { stop(event); navigate(1); };
       if (prevBtn) prevBtn.addEventListener('click', onPrev);
       if (nextBtn) nextBtn.addEventListener('click', onNext);
 
@@ -1008,6 +1015,7 @@
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       var link = event.target.closest('a[href]');
       if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+      if (link.getAttribute('href').charAt(0) === '#' || link.closest('[data-slideshow]')) return;
       var url;
       try { url = new URL(link.href, location.href); } catch (e) { return; }
       if (url.origin !== location.origin || url.pathname !== location.pathname || url.search !== location.search || url.hash) return;
