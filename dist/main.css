@@ -455,7 +455,7 @@ html.lenis {
   top: 0;
   right: -2px;
   width: 3px;
-  height: 6.25em;
+  bottom: 3em;
   background-color: var(--_basis---groen--800, #1d3b1e);
   transform: scaleY(0);
   transform-origin: 50% 0;
@@ -470,7 +470,7 @@ html.lenis {
   margin: 0 0 0.75em;
   font-family: var(--_basis---font--heading, "Bree Serif"), serif;
   font-weight: 400;
-  font-size: 1.5em;
+  font-size: 1.6em;
   line-height: 1.2;
 }
 .vacature-rte p { margin: 0 0 1.5em; }
@@ -481,7 +481,7 @@ html.lenis {
 /* Werkdag-tijdlijn. Rich text per moment: <p><strong>tijd</strong></p><h4>titel</h4><p>tekst</p> */
 .werkdag-rte {
   display: grid;
-  grid-template-columns: 6em 1fr;
+  grid-template-columns: 7.75em 1fr;
   column-gap: 0;
   align-items: start;
 }
@@ -491,7 +491,7 @@ html.lenis {
   grid-row: span 2;
   justify-self: start;
   margin: 0.15em 0 0;
-  padding: 0.35em 0.7em;
+  padding: 0.55em 0.8em;
   border-radius: 0.125em;
   background-color: var(--_basis---menu--tekst, #d4ecd5);
   color: var(--_basis---groen--600, #3e7a4c);
@@ -504,7 +504,7 @@ html.lenis {
   margin: 0 0 0.25em;
   font-family: var(--_basis---font--heading, "Bree Serif"), serif;
   font-weight: 400;
-  font-size: 1.5em;
+  font-size: 1.6em;
   line-height: 1.2;
 }
 .werkdag-rte > p:last-child { margin-bottom: 0; }
