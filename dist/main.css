@@ -226,19 +226,6 @@ html.lenis {
   object-position: center bottom;
 }
 
-/* Pijltje schuift een stukje op bij hover over de kaart of de link. */
-.vacature-card .cta__arrow,
-.home-werken__link .cta__arrow {
-  transition: transform var(--nav-duration) var(--nav-ease);
-}
-
-.vacature-card:hover .cta__arrow,
-.vacature-card:focus-visible .cta__arrow,
-.home-werken__link:hover .cta__arrow,
-.home-werken__link:focus-visible .cta__arrow {
-  transform: translateX(0.15em);
-}
-
 .vacature-card:focus-visible,
 .home-werken__link:focus-visible {
   outline: 2px solid var(--_basis---logo--licht, #b8e0b9);
@@ -246,9 +233,7 @@ html.lenis {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-bloem-lottie],
-  .vacature-card .cta__arrow,
-  .home-werken__link .cta__arrow {
+  [data-bloem-lottie] {
     transition: none !important;
   }
 }
@@ -291,6 +276,7 @@ html.lenis {
    Glasvlak staat in Webflow (.tijdlijn__arrow). Bij hover groeit een licht vierkantje op
    en wordt de pijl donker, met dezelfde timing als de menuknop. */
 .tijdlijn__arrow {
+  overflow: hidden;
   isolation: isolate;
   -webkit-tap-highlight-color: transparent;
   transition: color var(--nav-duration) var(--nav-ease), opacity var(--nav-duration) var(--nav-ease);
@@ -323,4 +309,102 @@ html.lenis {
   .menu__list:has(.menu__link:focus-visible) .menu__link { opacity: 0.35; }
   .menu__list:has(.menu__link:hover) .menu__link:hover,
   .menu__list:has(.menu__link:focus-visible) .menu__link:focus-visible { opacity: 1; }
+}
+
+/* ---------- Knoppen: één hover-gevoel voor de hele site ----------
+   Zelfde tempo en curve als de menuknop (--nav-duration / --nav-ease):
+   1. in het vierkantje met de pijl groeit een licht vlak op (zoals het vierkantje van de menuknop);
+   2. de pijl schiet er aan één kant uit en komt aan de andere kant weer binnen.
+   Geldt voor: .cta (primair/secundair/tekst), vacaturekaart + werken-link, gewassen-kaart (.card__arrow)
+   en de tijdlijnknoppen. Kleuren bij hover van het knopvlak zelf staan in Webflow (:hover). */
+.cta__icon,
+.card__arrow {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: color var(--nav-duration) var(--nav-ease);
+}
+.cta__icon::before,
+.card__arrow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: var(--_basis---logo--licht, #b8e0b9);
+  transform: scale(0);
+  transition: transform var(--nav-duration) var(--nav-ease);
+}
+/* Op een licht vierkantje (cta--light) wordt het vlak nog iets lichter */
+.cta__icon--light::before {
+  background-color: var(--_basis---neutraal--50, #f5f6f3);
+}
+.cta__arrow,
+.card__arrow-icon,
+.tijdlijn__arrow svg {
+  position: relative;
+}
+
+/* Wanneer: hover of toetsenbordfocus op de knop of de kaart eromheen */
+.cta:hover .cta__icon::before,
+.cta:focus-visible .cta__icon::before,
+.vacature-card:hover .cta__icon::before,
+.vacature-card:focus-visible .cta__icon::before,
+.home-werken__link:hover .cta__icon::before,
+.home-werken__link:focus-visible .cta__icon::before,
+.card:hover .card__arrow::before,
+.card:focus-visible .card__arrow::before {
+  transform: scale(1);
+}
+/* Donker vierkantje (gewassen-kaart): pijl wordt donker op het lichte vlak, net als de menuknop */
+.card:hover .card__arrow,
+.card:focus-visible .card__arrow {
+  color: var(--_basis---logo--donker, #19391a);
+}
+
+.cta:hover .cta__arrow,
+.cta:focus-visible .cta__arrow,
+.vacature-card:hover .cta__arrow,
+.vacature-card:focus-visible .cta__arrow,
+.home-werken__link:hover .cta__arrow,
+.home-werken__link:focus-visible .cta__arrow,
+.tijdlijn__arrow[data-slider-next]:hover svg,
+.tijdlijn__arrow[data-slider-next]:focus-visible svg {
+  animation: menting-arrow-right calc(var(--nav-duration) * 1.6) both;
+}
+.tijdlijn__arrow[data-slider-prev]:hover svg,
+.tijdlijn__arrow[data-slider-prev]:focus-visible svg {
+  animation: menting-arrow-left calc(var(--nav-duration) * 1.6) both;
+}
+.card:hover .card__arrow-icon,
+.card:focus-visible .card__arrow-icon {
+  animation: menting-arrow-diagonal calc(var(--nav-duration) * 1.6) both;
+}
+
+/* Uit: versnellen (zoals de shutter dichtgaat). In: uitlopen op de osmo-curve. */
+@keyframes menting-arrow-right {
+  0%   { transform: translateX(0); animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0); }
+  40%  { transform: translateX(170%); }
+  40.1% { transform: translateX(-170%); animation-timing-function: var(--nav-ease); }
+  100% { transform: translateX(0); }
+}
+@keyframes menting-arrow-left {
+  0%   { transform: translateX(0); animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0); }
+  40%  { transform: translateX(-170%); }
+  40.1% { transform: translateX(170%); animation-timing-function: var(--nav-ease); }
+  100% { transform: translateX(0); }
+}
+@keyframes menting-arrow-diagonal {
+  0%   { transform: translate(0, 0); animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0); }
+  40%  { transform: translate(170%, -170%); }
+  40.1% { transform: translate(-170%, 170%); animation-timing-function: var(--nav-ease); }
+  100% { transform: translate(0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta__icon::before,
+  .card__arrow::before { transition: none; }
+  .cta__arrow,
+  .card__arrow-icon,
+  .tijdlijn__arrow svg { animation: none !important; }
 }
