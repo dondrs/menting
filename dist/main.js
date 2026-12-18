@@ -427,6 +427,7 @@
           reinitWebflow(nextDoc);
           initBloemen();
           initParallax();
+          initMosaic();
         },
         enter: function (data) {
           if (lenis) lenis.resize();
@@ -642,6 +643,96 @@
   window.MentingBloem = { init: initBloemen };
 
   /* ------------------------------------------------------------------
+   * Mozaïek met wisselende foto's (homepage, "Kwaliteit & duurzaamheid")
+   * Markup (Webflow):
+   *   [data-mosaic]                       het raster
+   *     [data-mosaic-tile]                fotovlak met 2 of meer <img class="mosaic__image">
+   * Om de paar seconden wisselt één fotovlak van foto met een kleine shutter
+   * (zelfde beweging als de paginaovergang: lamellen klappen van onder dicht en trekken
+   * naar boven weg). De foto's beheer je gewoon in Webflow; de eerste is zichtbaar.
+   * Pauzeert buiten beeld en in een verborgen tabblad; uit bij prefers-reduced-motion.
+   * ------------------------------------------------------------------ */
+  var mosaics = [];
+
+  function initMosaic(root) {
+    var gsap = window.gsap;
+    mosaics = mosaics.filter(function (m) {
+      if (document.documentElement.contains(m.el)) return true;
+      m.stop();
+      return false;
+    });
+    if (!gsap || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    var scope = root || document;
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-mosaic]'), function (el) {
+      if (el.hasAttribute('data-mosaic-ready')) return;
+      el.setAttribute('data-mosaic-ready', '');
+
+      var CLIP_BOTTOM = 'polygon(0% 100%, 100% 100%, 100% 100%, 0% 100%)';
+      var CLIP_FULL = 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)';
+      var CLIP_TOP = 'polygon(0% 0%, 100% 0%, 100% -2%, 0% -2%)';
+      var BANDS = 5;
+
+      var tiles = Array.prototype.slice.call(el.querySelectorAll('[data-mosaic-tile]')).map(function (tile) {
+        var images = Array.prototype.slice.call(tile.querySelectorAll('.mosaic__image'));
+        if (images.length < 2) return null;
+        images.forEach(function (img, i) { img.style.opacity = i === 0 ? '1' : '0'; });
+        var shutter = document.createElement('div');
+        shutter.className = 'mosaic__shutter';
+        shutter.setAttribute('aria-hidden', 'true');
+        for (var i = 0; i < BANDS; i++) {
+          var band = document.createElement('div');
+          band.className = 'mosaic__band';
+          shutter.appendChild(band);
+        }
+        tile.appendChild(shutter);
+        return { images: images, current: 0, bands: Array.prototype.slice.call(shutter.children) };
+      }).filter(Boolean);
+      if (!tiles.length) return;
+
+      var state = { el: el, timer: 0, visible: false, busy: false, last: -1 };
+
+      function swap() {
+        if (state.busy || !state.visible || document.hidden) return;
+        // Ander vlak dan de vorige keer (als dat kan)
+        var i;
+        do { i = Math.floor(Math.random() * tiles.length); } while (tiles.length > 1 && i === state.last);
+        state.last = i;
+        var t = tiles[i];
+        var next = (t.current + 1) % t.images.length;
+        state.busy = true;
+        gsap.timeline({ onComplete: function () { state.busy = false; } })
+          .set(t.bands, { scaleY: 1.02, yPercent: 50, clipPath: CLIP_BOTTOM })
+          .to(t.bands, { duration: 0.45, ease: 'power3.in', yPercent: 0, clipPath: CLIP_FULL, stagger: { amount: 0.2, from: 'end' } })
+          .call(function () {
+            t.images[t.current].style.opacity = '0';
+            t.images[next].style.opacity = '1';
+            t.current = next;
+          })
+          .to(t.bands, { duration: 0.7, ease: 'expo.out', yPercent: -50, clipPath: CLIP_TOP, stagger: { amount: 0.2, from: 'end' } });
+      }
+
+      function start() { if (!state.timer) state.timer = setInterval(swap, 2800); }
+      state.stop = function () {
+        clearInterval(state.timer);
+        state.timer = 0;
+        if (state.observer) state.observer.disconnect();
+      };
+
+      if ('IntersectionObserver' in window) {
+        state.observer = new IntersectionObserver(function (entries) {
+          state.visible = entries[0].isIntersecting;
+        }, { threshold: 0.2 });
+        state.observer.observe(el);
+      } else {
+        state.visible = true;
+      }
+      start();
+      mosaics.push(state);
+    });
+  }
+
+  /* ------------------------------------------------------------------
    * Parallax-achtergronden
    * Markup: [data-parallax="0.25"] = een absolute laag in een sectie, die boven en onder
    * uitsteekt (bijv. top/bottom: -15%). De waarde is de snelheid t.o.v. de pagina:
@@ -732,6 +823,7 @@
     initLenis();
     initBloemen();
     initParallax();
+    initMosaic();
     Array.prototype.forEach.call(document.querySelectorAll('[data-menu]'), function (menu) {
       menu.setAttribute('data-lenis-prevent', '');
     });

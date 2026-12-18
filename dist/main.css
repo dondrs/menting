@@ -263,3 +263,23 @@ html.lenis {
     transition: none !important;
   }
 }
+
+/* ---------- Home: mozaïek met wisselende foto's ---------- */
+/* Kleine shutter per fotovlak (lamellen in de vlakkleur), aangestuurd vanuit main.js. */
+.mosaic__shutter {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.mosaic__band {
+  flex: 1 1 0%;
+  width: 100%;
+  margin-bottom: -1px;
+  background-color: var(--_basis---groen--950, #0f2015);
+  clip-path: polygon(0% 100%, 100% 100%, 100% 100%, 0% 100%);
+  will-change: transform, clip-path;
+}
