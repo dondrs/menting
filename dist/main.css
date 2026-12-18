@@ -438,3 +438,7 @@ html.lenis {
   .card:hover .card__image,
   .card:focus-visible .card__image { transform: none; }
 }
+
+/* ---------- Rasdetail: lege gegevensregels verbergen ----------
+   Webflow geeft een leeg CMS-veld de class w-dyn-bind-empty; dan de hele regel (label + lijn) weg. */
+.ras-specs__row:has(.w-dyn-bind-empty) { display: none; }

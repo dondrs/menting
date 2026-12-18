@@ -741,6 +741,11 @@
     Array.prototype.forEach.call(scope.querySelectorAll('[data-slider]'), function (el) {
       if (el.hasAttribute('data-slider-ready')) return;
       var track = el.querySelector('[data-slider-track]');
+      // CMS-slider (andere rassen): de kaart van de pagina waar je op staat eruit halen
+      Array.prototype.forEach.call(el.querySelectorAll('[data-slider-item]'), function (item) {
+        var a = item.querySelector('a[href]');
+        if (a && a.pathname === window.location.pathname && a.getAttribute('href') !== '#') item.remove();
+      });
       var items = Array.prototype.slice.call(el.querySelectorAll('[data-slider-item]'));
       if (!track || !items.length) return;
       var list = items[0].parentElement;
