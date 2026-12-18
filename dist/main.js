@@ -159,13 +159,14 @@
       if (tl) tl.kill();
       menu.style.display = 'flex';
       gsap.set(menu, { autoAlpha: 0 });
-      gsap.set(linkParts, { yPercent: 140, rotate: 10 });
+      gsap.set(linkParts, { yPercent: 120, rotate: 0 });
       gsap.set(fades, { autoAlpha: 0, yPercent: 50 });
 
       tl = gsap.timeline()
         .add(cover())
         .set(menu, { autoAlpha: 1 })
-        .to(linkParts, { yPercent: 0, rotate: 0, duration: T.links, stagger: T.linkStagger, ease: 'expo.out' })
+        // Recht omhoog, onderste link eerst (zelfde ritme als de shutter)
+        .to(linkParts, { yPercent: 0, duration: T.links, stagger: { each: T.linkStagger, from: 'end' }, ease: 'expo.out' })
         .to(fades, { autoAlpha: 1, yPercent: 0, duration: 0.6, stagger: 0.04, ease: 'expo.out' }, '<0.1');
     }
 
