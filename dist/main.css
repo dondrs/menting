@@ -311,3 +311,14 @@ html.lenis {
 .tijdlijn__arrow:focus-visible { color: var(--_basis---logo--donker, #19391a); }
 .tijdlijn__arrow:active::before { transform: scale(0.9); }
 .tijdlijn__arrow svg { width: 1em; height: 1em; }
+
+/* ---------- Menulinks: hover ----------
+   Gehoverde link blijft vol, de andere zakken iets weg; zelfde curve en tempo als de menuknop. */
+.menu__link {
+  transition: opacity var(--nav-duration) var(--nav-ease);
+}
+@media (hover: hover) {
+  .menu__list:hover .menu__link { opacity: 0.4; }
+  .menu__list:hover .menu__link:hover,
+  .menu__list .menu__link:focus-visible { opacity: 1; }
+}

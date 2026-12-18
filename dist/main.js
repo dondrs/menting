@@ -446,14 +446,21 @@
           initShutterScroll();
           initDragScroll();
           initSliders();
+          initFooterParallax();
         },
         enter: function (data) {
           if (lenis) lenis.resize();
+          // Eerst meten, terwijl de nieuwe pagina nog op zijn eindplek staat: anders corrigeren
+          // ScrollTrigger/parallax zich pas bij de eerste scroll (zichtbaar haperen in de hero).
+          if (window.ScrollTrigger) window.ScrollTrigger.refresh();
+          updateParallax();
           menuApi.lock(false);
           // Nieuwe pagina komt van iets lager omhoog terwijl de lamellen opengaan.
           window.gsap.from(data.next.container, {
             y: '20vh', ease: 'expo.out', duration: 0.8,
-            clearProps: 'transform'
+            clearProps: 'transform',
+            onUpdate: requestParallax,
+            onComplete: requestParallax
           });
           return menuApi.reveal().then();
         }
@@ -461,8 +468,6 @@
     });
 
     barba.hooks.after(function () {
-      // Posities opnieuw meten nu de nieuwe pagina op zijn plek staat
-      if (window.ScrollTrigger) window.ScrollTrigger.refresh();
       if (lenis) lenis.resize();
       nav.update();
       nextDoc = null;
@@ -880,6 +885,54 @@
         }
       });
     });
+  }
+
+
+  /* ------------------------------------------------------------------
+   * Footer parallax, naar Osmo "Footer Parallax Effect".
+   * Markup (Footer-component in Webflow):
+   *   footer[data-footer-parallax]            (overflow: hidden)
+   *     [data-footer-parallax-inner]           inhoud (class footer__parallax)
+   *     [data-footer-parallax-dark]            donkere laag (class footer__dark, opacity 0)
+   * Bij het in beeld scrollen schuift de inhoud van iets hoger naar zijn plek en vaagt de
+   * donkere laag weg: de footer lijkt van achter de pagina tevoorschijn te komen.
+   * ------------------------------------------------------------------ */
+  var footerParallaxen = [];
+
+  function initFooterParallax(root) {
+    var gsap = window.gsap;
+    var ST = window.ScrollTrigger;
+    footerParallaxen = footerParallaxen.filter(function (tl) {
+      var el = tl.scrollTrigger && tl.scrollTrigger.trigger;
+      if (el && document.documentElement.contains(el)) return true;
+      if (tl.scrollTrigger) tl.scrollTrigger.kill();
+      tl.kill();
+      return false;
+    });
+    if (!gsap || !ST) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    gsap.registerPlugin(ST);
+
+    var scope = root || document;
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-footer-parallax]'), function (el) {
+      if (el.hasAttribute('data-footer-parallax-ready')) return;
+      el.setAttribute('data-footer-parallax-ready', '');
+      var inner = el.querySelector('[data-footer-parallax-inner]');
+      var dark = el.querySelector('[data-footer-parallax-dark]');
+      var tl = gsap.timeline({
+        scrollTrigger: {
+          trigger: el,
+          start: 'clamp(top bottom)',
+          end: 'clamp(top top)',
+          scrub: true,
+          invalidateOnRefresh: true
+        }
+      });
+      if (inner) tl.from(inner, { yPercent: -25, ease: 'none' });
+      if (dark) tl.fromTo(dark, { opacity: 0.5 }, { opacity: 0, ease: 'none' }, 0);
+      footerParallaxen.push(tl);
+    });
+    ST.refresh();
   }
 
   /* ------------------------------------------------------------------
@@ -1319,6 +1372,8 @@
 
     // ScrollTrigger laten meelopen met Lenis
     if (window.ScrollTrigger) lenis.on('scroll', window.ScrollTrigger.update);
+    // Parallax in hetzelfde frame als Lenis rekenen (anders loopt de foto een beeldje achter: hapering)
+    lenis.on('scroll', updateParallax);
 
     // Afbeeldingen/fonts kunnen de paginahoogte nog veranderen.
     window.addEventListener('load', function () {
@@ -1337,6 +1392,7 @@
     initShutterScroll();
     initDragScroll();
     initSliders();
+    initFooterParallax();
     Array.prototype.forEach.call(document.querySelectorAll('[data-menu]'), function (menu) {
       menu.setAttribute('data-lenis-prevent', '');
     });
