@@ -275,12 +275,14 @@ html.lenis {
 /* ---------- Sliderknoppen (tijdlijn): zelfde gedrag als de menuknop ----------
    Glasvlak staat in Webflow (.tijdlijn__arrow). Bij hover groeit een licht vierkantje op
    en wordt de pijl donker, met dezelfde timing als de menuknop. */
+.slider__arrow,
 .tijdlijn__arrow {
   overflow: hidden;
   isolation: isolate;
   -webkit-tap-highlight-color: transparent;
   transition: color var(--nav-duration) var(--nav-ease), opacity var(--nav-duration) var(--nav-ease);
 }
+.slider__arrow::before,
 .tijdlijn__arrow::before {
   content: "";
   position: absolute;
@@ -291,11 +293,17 @@ html.lenis {
   transform: scale(0);
   transition: transform var(--nav-duration) var(--nav-ease);
 }
+.slider__arrow:hover::before,
 .tijdlijn__arrow:hover::before,
+.slider__arrow:focus-visible::before,
 .tijdlijn__arrow:focus-visible::before { transform: scale(1); }
+.slider__arrow:hover,
 .tijdlijn__arrow:hover,
+.slider__arrow:focus-visible,
 .tijdlijn__arrow:focus-visible { color: var(--_basis---logo--donker, #19391a); }
+.slider__arrow:active::before,
 .tijdlijn__arrow:active::before { transform: scale(0.9); }
+.slider__arrow svg,
 .tijdlijn__arrow svg { width: 1em; height: 1em; }
 
 /* ---------- Menulinks: hover ----------
@@ -341,6 +349,7 @@ html.lenis {
 }
 .cta__arrow,
 .card__arrow-icon,
+.slider__arrow svg,
 .tijdlijn__arrow svg {
   position: relative;
 }
@@ -368,11 +377,15 @@ html.lenis {
 .vacature-card:focus-visible .cta__arrow,
 .home-werken__link:hover .cta__arrow,
 .home-werken__link:focus-visible .cta__arrow,
+.slider__arrow[data-slider-next]:hover svg,
 .tijdlijn__arrow[data-slider-next]:hover svg,
+.slider__arrow[data-slider-next]:focus-visible svg,
 .tijdlijn__arrow[data-slider-next]:focus-visible svg {
   animation: menting-arrow-right calc(var(--nav-duration) * 1.6) both;
 }
+.slider__arrow[data-slider-prev]:hover svg,
 .tijdlijn__arrow[data-slider-prev]:hover svg,
+.slider__arrow[data-slider-prev]:focus-visible svg,
 .tijdlijn__arrow[data-slider-prev]:focus-visible svg {
   animation: menting-arrow-left calc(var(--nav-duration) * 1.6) both;
 }
@@ -406,6 +419,7 @@ html.lenis {
   .card__arrow::before { transition: none; }
   .cta__arrow,
   .card__arrow-icon,
+  .slider__arrow svg,
   .tijdlijn__arrow svg { animation: none !important; }
 }
 
