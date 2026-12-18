@@ -13,18 +13,17 @@
   /* ------------------------------------------------------------------
    * Shutter + full page menu
    * Markup (Webflow component "Navbar"):
-   *   [data-navbar]                   header
-   *     [data-menu-toggle]            menuknop (link met role="button")
-   *     [data-transition]             shutter (vast, over de hele viewport)
-   *       [data-transition-panel]     verticale panelen (staan in Webflow op scaleY(0))
-   *     [data-menu]                   full page menu
-   * De shutter wordt gebruikt voor het menu én voor paginaovergangen (Barba):
-   *   dicht  = panelen schuiven gestaffeld van boven naar beneden dicht;
-   *   open   = panelen trekken gestaffeld naar beneden weg.
+   *   [data-navbar]                       header
+   *     [data-menu-toggle]                menuknop (link met role="button")
+   *     [data-transition-wrap]            vast, over de hele viewport
+   *       [data-transition-panel]         kolom (opacity 0 in rust)
+   *         [data-transition-shutter] ×10 horizontale lamellen
+   *     [data-menu]                       full page menu
+   * Shutter naar Osmo "Shutter Page Transition", gebruikt voor het menu én paginaovergangen (Barba).
    * Menu openen: shutter dicht, dan het menu (zelfde kleur, dus naadloos) en de links.
    * Menu sluiten: links weg, menu weg, shutter open.
-   * Logo en menuknop worden licht zodra het paneel onder het logo dicht is,
-   * en volgen de pagina weer zodra dat paneel weg is.
+   * Logo en menuknop worden licht zodra de bovenste lamel dicht is, en volgen de pagina weer
+   * zodra die lamel weg is.
    * ------------------------------------------------------------------ */
   var EASE = 'expo.inOut';
 
@@ -46,16 +45,19 @@
     var gsap = window.gsap;
     var root = document.documentElement;
     var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var shutter = navbar.querySelector('[data-transition]');
-    var panels = shutter ? Array.prototype.slice.call(shutter.querySelectorAll('[data-transition-panel]')) : [];
+    var panel = navbar.querySelector('[data-transition-panel]');
+    var shutters = panel ? Array.prototype.slice.call(panel.querySelectorAll('[data-transition-shutter]')) : [];
     var linkParts = menu.querySelectorAll('.menu__number, .menu__label');
     var fades = menu.querySelectorAll('.menu__credit, .menu__legal-item');
     var logo = navbar.querySelector('.navbar__logo');
     var isOpen = false;
     var tl = null;
 
-    // Timing: vlug maar smooth
-    var T = { panel: 0.55, panelStagger: 0.05, links: 0.9, linkStagger: 0.05, out: 0.3 };
+    // Timing (shutter naar Osmo "Shutter Page Transition"): duur per lamel + totale spreiding
+    var T = { shutter: 0.5, shutterStagger: 0.3, links: 0.9, linkStagger: 0.05, out: 0.3 };
+    var CLIP_OPEN_BOTTOM = 'polygon(0% 100%, 100% 100%, 100% 100%, 0% 100%)';
+    var CLIP_FULL = 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)';
+    var CLIP_OPEN_TOP = 'polygon(0% 0%, 100% 0%, 100% -2%, 0% -2%)';
 
     function showMenu(on) {
       menu.style.display = on ? 'flex' : 'none';
@@ -89,38 +91,50 @@
       }
     }
 
-    function syncCover() {
-      if (!logo || !panels.length) return;
-      var r = logo.getBoundingClientRect();
-      var x = r.left + r.width / 2;
-      var y = r.top + r.height / 2;
-      var covered = false;
-      for (var i = 0; i < panels.length && !covered; i++) {
-        var p = panels[i].getBoundingClientRect();
-        covered = x >= p.left && x <= p.right && y >= p.top && y <= p.bottom && p.height > 1;
-      }
-      setDark(covered);
-    }
-
-    /* --- Shutter --- */
+    /* --- Shutter ---
+     * Dicht: lamellen groeien van onder naar boven dicht, onderste lamel eerst (stagger from: 'end').
+     * Open: lamellen trekken naar boven weg, weer onderste eerst.
+     * Het logo staat op de bovenste lamel: die sluit als laatste en opent als laatste,
+     * dus het logo wordt licht/donker op het moment dat die lamel het logo raakt. */
     function cover() {
-      if (!gsap || !panels.length) return gsap ? gsap.timeline() : null;
-      return gsap.timeline({ onUpdate: syncCover, onComplete: syncCover })
-        .fromTo(panels,
-          { scaleY: 0, transformOrigin: '50% 0%' },
-          { scaleY: 1, duration: T.panel, stagger: T.panelStagger, ease: EASE });
+      if (!gsap || !shutters.length) { setDark(true); return gsap ? gsap.timeline() : null; }
+      gsap.set(panel, { opacity: 1 });
+      return gsap.timeline()
+        .set(shutters, { scaleY: 1.02, yPercent: 50, clipPath: CLIP_OPEN_BOTTOM }, 0)
+        .to(shutters, {
+          duration: T.shutter,
+          ease: 'power3.in',
+          yPercent: 0,
+          clipPath: CLIP_FULL,
+          stagger: { amount: T.shutterStagger, from: 'end' }
+        }, 0)
+        .call(function () { setDark(true); }, null, T.shutterStagger + T.shutter * 0.6);
     }
 
     function reveal() {
-      if (!gsap || !panels.length) { setDark(false); return gsap ? gsap.timeline() : null; }
-      return gsap.timeline({ onUpdate: syncCover, onComplete: function () { syncCover(); setDark(false); } })
-        .fromTo(panels,
-          { scaleY: 1, transformOrigin: '50% 100%' },
-          { scaleY: 0, duration: T.panel, stagger: T.panelStagger, ease: EASE });
+      if (!gsap || !shutters.length) { setDark(false); return gsap ? gsap.timeline() : null; }
+      return gsap.timeline({
+        onComplete: function () {
+          gsap.set(panel, { opacity: 0 });
+          gsap.set(shutters, { clearProps: 'clipPath,transform' });
+        }
+      })
+        .to(shutters, {
+          duration: T.shutter * 1.5,
+          ease: 'expo.out',
+          clipPath: CLIP_OPEN_TOP,
+          yPercent: -50,
+          stagger: { amount: T.shutterStagger, from: 'end' },
+          overwrite: 'auto'
+        }, 0)
+        .call(function () { setDark(false); }, null, T.shutterStagger + T.shutter * 0.15);
     }
 
     function setCovered() {
-      if (gsap && panels.length) gsap.set(panels, { scaleY: 1 });
+      if (gsap && shutters.length) {
+        gsap.set(panel, { opacity: 1 });
+        gsap.set(shutters, { scaleY: 1.02, yPercent: 0, clipPath: CLIP_FULL });
+      }
       setDark(true);
     }
 
@@ -165,7 +179,7 @@
       if (!gsap || reduce) {
         showMenu(false);
         if (keepCovered) { setCovered(); return Promise.resolve(); }
-        if (gsap) gsap.set(panels, { scaleY: 0 });
+        if (gsap) gsap.set(panel, { opacity: 0 });
         setDark(false);
         return Promise.resolve();
       }
@@ -396,10 +410,14 @@
       },
       transitions: [{
         name: 'shutter',
-        leave: function () {
+        leave: function (data) {
           menuApi.lock(true);
-          if (menuApi.isOpen()) return menuApi.close(false, true);
-          return menuApi.cover().then();
+          var current = data.current.container;
+          var removeCurrent = function () { current.remove(); };
+          if (menuApi.isOpen()) return menuApi.close(false, true).then(removeCurrent);
+          // Huidige pagina schuift iets omhoog terwijl de lamellen dichtgaan; daarna weg.
+          window.gsap.to(current, { y: '-15vh', ease: 'power3.in', duration: 0.75 });
+          return menuApi.cover().then().then(removeCurrent);
         },
         beforeEnter: function (data) {
           nextDoc = new DOMParser().parseFromString(data.next.html, 'text/html');
@@ -410,9 +428,14 @@
           initBloemen();
           initParallax();
         },
-        enter: function () {
+        enter: function (data) {
           if (lenis) lenis.resize();
           menuApi.lock(false);
+          // Nieuwe pagina komt van iets lager omhoog terwijl de lamellen opengaan.
+          window.gsap.from(data.next.container, {
+            y: '20vh', ease: 'expo.out', duration: 0.8,
+            clearProps: 'transform'
+          });
           return menuApi.reveal().then();
         }
       }]
