@@ -444,6 +444,7 @@
           initMosaic();
           initSlideshows();
           initShutterScroll();
+          initDragScroll();
         },
         enter: function (data) {
           if (lenis) lenis.resize();
@@ -660,6 +661,51 @@
 
   window.MentingBloem = { init: initBloemen };
 
+
+
+  /* ------------------------------------------------------------------
+   * Slepen met de muis in horizontale lijsten (tijdlijn op Over ons).
+   * Markup (Webflow): [data-drag-scroll] met overflow-x: auto en scroll-snap.
+   * Touch en trackpad werken al native; dit voegt alleen muis-slepen toe.
+   * ------------------------------------------------------------------ */
+  function initDragScroll(root) {
+    var scope = root || document;
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-drag-scroll]'), function (el) {
+      if (el.hasAttribute('data-drag-scroll-ready')) return;
+      el.setAttribute('data-drag-scroll-ready', '');
+      var startX = 0, startLeft = 0, dragging = false, moved = false;
+
+      el.addEventListener('pointerdown', function (event) {
+        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        dragging = true; moved = false;
+        startX = event.clientX; startLeft = el.scrollLeft;
+        el.style.scrollSnapType = 'none';
+        el.style.cursor = 'grabbing';
+      });
+      window.addEventListener('pointermove', function (event) {
+        if (!dragging) return;
+        var dx = event.clientX - startX;
+        if (Math.abs(dx) > 4) moved = true;
+        el.scrollLeft = startLeft - dx;
+      });
+      function end() {
+        if (!dragging) return;
+        dragging = false;
+        el.style.cursor = '';
+        // Snap weer aan: de lijst klikt rustig op het dichtstbijzijnde item
+        var left = el.scrollLeft;
+        el.style.scrollSnapType = '';
+        el.scrollLeft = left;
+      }
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+      // Na slepen geen klik op een link eronder
+      el.addEventListener('click', function (event) {
+        if (moved) { event.preventDefault(); event.stopPropagation(); moved = false; }
+      }, true);
+      el.addEventListener('dragstart', function (event) { event.preventDefault(); });
+    });
+  }
 
   /* ------------------------------------------------------------------
    * Shutter bij het wegscrollen van een hero, naar Osmo "Shutter Scroll Transition" (mode: cover).
@@ -1114,6 +1160,7 @@
     initMosaic();
     initSlideshows();
     initShutterScroll();
+    initDragScroll();
     Array.prototype.forEach.call(document.querySelectorAll('[data-menu]'), function (menu) {
       menu.setAttribute('data-lenis-prevent', '');
     });

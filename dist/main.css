@@ -283,3 +283,6 @@ html.lenis {
   clip-path: polygon(0% 100%, 100% 100%, 100% 100%, 0% 100%);
   will-change: transform, clip-path;
 }
+
+/* Tijdlijn (Over ons): scrollbalk verbergen in Chrome/Safari (Firefox: scrollbar-width in Webflow) */
+[data-drag-scroll]::-webkit-scrollbar { display: none; }
