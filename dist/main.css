@@ -20,11 +20,6 @@
   color: var(--_basis---logo--donker, #19391a);
 }
 
-/* Tijdens de wipe ligt de lichtgroene laag even onder het logo: dan donker, zonder vertraging. */
-.navbar.is-logo-dark.is-logo-dark .navbar__logo {
-  color: var(--_basis---logo--donker, #19391a);
-}
-
 .navbar.is-menu-open .navbar__logo {
   transition: none;
 }

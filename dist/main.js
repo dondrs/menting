@@ -5,21 +5,39 @@
  * De scroll-bloem leest de Lottie-JSON zelf en tekent de frames op een canvas (geen lottie-web nodig).
  * Smooth scroll via Lenis (in de site-footer vóór dit bestand geladen); zonder Lenis werkt alles met native scroll.
  * Parallax-lagen via [data-parallax="<snelheid>"].
+ * Paginaovergangen via Barba.js met de shutter uit de navbar (Barba + GSAP CustomEase in de site-footer).
  */
 (function () {
   'use strict';
 
   /* ------------------------------------------------------------------
-   * Full page menu (gevoel naar vv-ebc.webflow.io)
+   * Shutter + full page menu
    * Markup (Webflow component "Navbar"):
-   *   [data-navbar]             header
-   *     [data-menu-toggle]      menuknop (link met role="button")
-   *     [data-menu-layers]      wrapper met [data-menu-layer] wipe-lagen
-   *     [data-menu]             full page menu
-   * Openen: lagen schuiven snel maar soepel gestaffeld vanaf de bovenkant in beeld,
-   * daarna het menu; dan draaien de links omhoog in beeld en faden de footer-items in.
-   * Sluiten: alles schuift in omgekeerde volgorde terug naar boven.
+   *   [data-navbar]                   header
+   *     [data-menu-toggle]            menuknop (link met role="button")
+   *     [data-transition]             shutter (vast, over de hele viewport)
+   *       [data-transition-panel]     verticale panelen (staan in Webflow op scaleY(0))
+   *     [data-menu]                   full page menu
+   * De shutter wordt gebruikt voor het menu én voor paginaovergangen (Barba):
+   *   dicht  = panelen schuiven gestaffeld van boven naar beneden dicht;
+   *   open   = panelen trekken gestaffeld naar beneden weg.
+   * Menu openen: shutter dicht, dan het menu (zelfde kleur, dus naadloos) en de links.
+   * Menu sluiten: links weg, menu weg, shutter open.
+   * Logo en menuknop worden licht zodra het paneel onder het logo dicht is,
+   * en volgen de pagina weer zodra dat paneel weg is.
    * ------------------------------------------------------------------ */
+  var EASE = 'expo.inOut';
+
+  function initEase() {
+    var gsap = window.gsap;
+    if (!gsap) return;
+    if (window.CustomEase) {
+      gsap.registerPlugin(window.CustomEase);
+      window.CustomEase.create('osmo', '0.625, 0.05, 0, 1');
+      EASE = 'osmo';
+    }
+  }
+
   function initMenu(navbar) {
     var menu = navbar.querySelector('[data-menu]');
     var toggle = navbar.querySelector('[data-menu-toggle]');
@@ -28,19 +46,20 @@
     var gsap = window.gsap;
     var root = document.documentElement;
     var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var layerWrap = navbar.querySelector('[data-menu-layers]');
-    var layers = Array.prototype.slice.call(navbar.querySelectorAll('[data-menu-layer]'));
+    var shutter = navbar.querySelector('[data-transition]');
+    var panels = shutter ? Array.prototype.slice.call(shutter.querySelectorAll('[data-transition-panel]')) : [];
     var linkParts = menu.querySelectorAll('.menu__number, .menu__label');
     var fades = menu.querySelectorAll('.menu__credit, .menu__legal-item');
+    var logo = navbar.querySelector('.navbar__logo');
     var isOpen = false;
     var tl = null;
 
     // Timing: vlug maar smooth
-    var T = { wipe: 0.55, wipeStagger: 0.07, links: 0.9, linkStagger: 0.05, close: 0.45 };
+    var T = { panel: 0.55, panelStagger: 0.05, links: 0.9, linkStagger: 0.05, out: 0.3 };
 
-    function show(display) {
-      if (layerWrap) layerWrap.style.display = display ? 'block' : 'none';
-      menu.style.display = display ? 'flex' : 'none';
+    function showMenu(on) {
+      menu.style.display = on ? 'flex' : 'none';
+      if (gsap) gsap.set(menu, { autoAlpha: on ? 1 : 0 });
     }
 
     function setA11y(open) {
@@ -50,29 +69,15 @@
       menu.inert = !open;
     }
     setA11y(false);
+    showMenu(false);
 
-    if (gsap) gsap.set(layers.concat(menu), { yPercent: -101 });
-
-    // Tijdens de wipe per frame kijken welke laag onder het logo ligt:
-    // op de lichtgroene laag wordt het logo donker, op de andere lagen/het menu licht.
-    // Ligt er niets meer onder (bij sluiten), dan volgt het logo weer de pagina.
-    var logo = navbar.querySelector('.navbar__logo');
-    function logoDark(on) { navbar.classList.toggle('is-logo-dark', on); }
-    function layerUnderLogo() {
-      if (!logo) return null;
-      var r = logo.getBoundingClientRect();
-      var y = r.top + r.height / 2;
-      var stack = [menu].concat(layers.slice().reverse()); // bovenste eerst
-      for (var i = 0; i < stack.length; i++) {
-        if (stack[i].getBoundingClientRect().bottom >= y) return stack[i];
-      }
-      return null;
-    }
-    function syncLogo() {
-      var top = layerUnderLogo();
-      logoDark(top !== null && top === layers[0]);
-      if (!isOpen && top === null && navbar.classList.contains('is-menu-open')) {
-        // Direct naar de paginakleur, zonder de normale kleur-transitie.
+    /* --- Logo/knop licht zolang er een donker paneel onder het logo ligt --- */
+    function setDark(on) {
+      var has = navbar.classList.contains('is-menu-open');
+      if (on && !has) {
+        navbar.classList.add('is-menu-open');
+      } else if (!on && has) {
+        // Direct naar de paginakleur, zonder de normale kleur-transitie (anders even een vlek).
         if (logo) {
           logo.style.transition = 'none';
           requestAnimationFrame(function () {
@@ -84,52 +89,95 @@
       }
     }
 
+    function syncCover() {
+      if (!logo || !panels.length) return;
+      var r = logo.getBoundingClientRect();
+      var x = r.left + r.width / 2;
+      var y = r.top + r.height / 2;
+      var covered = false;
+      for (var i = 0; i < panels.length && !covered; i++) {
+        var p = panels[i].getBoundingClientRect();
+        covered = x >= p.left && x <= p.right && y >= p.top && y <= p.bottom && p.height > 1;
+      }
+      setDark(covered);
+    }
+
+    /* --- Shutter --- */
+    function cover() {
+      if (!gsap || !panels.length) return gsap ? gsap.timeline() : null;
+      return gsap.timeline({ onUpdate: syncCover, onComplete: syncCover })
+        .fromTo(panels,
+          { scaleY: 0, transformOrigin: '50% 0%' },
+          { scaleY: 1, duration: T.panel, stagger: T.panelStagger, ease: EASE });
+    }
+
+    function reveal() {
+      if (!gsap || !panels.length) { setDark(false); return gsap ? gsap.timeline() : null; }
+      return gsap.timeline({ onUpdate: syncCover, onComplete: function () { syncCover(); setDark(false); } })
+        .fromTo(panels,
+          { scaleY: 1, transformOrigin: '50% 100%' },
+          { scaleY: 0, duration: T.panel, stagger: T.panelStagger, ease: EASE });
+    }
+
+    function setCovered() {
+      if (gsap && panels.length) gsap.set(panels, { scaleY: 1 });
+      setDark(true);
+    }
+
+    function lock(on) {
+      root.classList.toggle('is-menu-locked', on);
+      if (lenis) { if (on) lenis.stop(); else lenis.start(); }
+    }
+
+    /* --- Menu --- */
     function open() {
       if (isOpen) return;
       isOpen = true;
-      logoDark(false);
-      navbar.classList.add('is-menu-open');
-      root.classList.add('is-menu-locked');
-      if (lenis) lenis.stop();
+      lock(true);
       setA11y(true);
-      show(true);
-
-      if (!gsap) return;
-      if (tl) tl.kill();
-      if (reduce) {
-        gsap.set(layers.concat(menu), { yPercent: 0 });
-        return;
-      }
-      tl = gsap.timeline({ defaults: { ease: 'expo.out' }, onUpdate: syncLogo })
-        .fromTo(layers, { yPercent: -101 }, { yPercent: 0, duration: T.wipe, stagger: T.wipeStagger, ease: 'power3.inOut' }, 0)
-        .fromTo(menu, { yPercent: -101 }, { yPercent: 0, duration: T.wipe, ease: 'power3.inOut' }, T.wipeStagger * layers.length)
-        .fromTo(linkParts, { yPercent: 140, rotate: 10 }, { yPercent: 0, rotate: 0, duration: T.links, stagger: T.linkStagger }, 0.35)
-        .fromTo(fades, { autoAlpha: 0, yPercent: 50 }, { autoAlpha: 1, yPercent: 0, duration: 0.6, stagger: 0.04 }, 0.45);
-    }
-
-    function close(returnFocus) {
-      if (!isOpen) return;
-      isOpen = false;
-      root.classList.remove('is-menu-locked');
-      if (lenis) lenis.start();
-      setA11y(false);
-
-      var done = function () {
-        logoDark(false);
-        navbar.classList.remove('is-menu-open');
-        show(false);
-        document.dispatchEvent(new CustomEvent('menting:navbar-update'));
-      };
-      if (returnFocus !== false) toggle.focus({ preventScroll: true });
 
       if (!gsap || reduce) {
-        if (gsap) gsap.set(layers.concat(menu), { yPercent: -101 });
-        done();
+        setCovered();
+        showMenu(true);
         return;
       }
       if (tl) tl.kill();
-      tl = gsap.timeline({ onComplete: done, onUpdate: syncLogo })
-        .to([menu].concat(layers.slice().reverse()), { yPercent: -101, duration: T.close, stagger: 0.04, ease: 'power3.inOut' }, 0);
+      menu.style.display = 'flex';
+      gsap.set(menu, { autoAlpha: 0 });
+      gsap.set(linkParts, { yPercent: 140, rotate: 10 });
+      gsap.set(fades, { autoAlpha: 0, yPercent: 50 });
+
+      tl = gsap.timeline()
+        .add(cover())
+        .set(menu, { autoAlpha: 1 })
+        .to(linkParts, { yPercent: 0, rotate: 0, duration: T.links, stagger: T.linkStagger, ease: 'expo.out' })
+        .to(fades, { autoAlpha: 1, yPercent: 0, duration: 0.6, stagger: 0.04, ease: 'expo.out' }, '<0.1');
+    }
+
+    // Menu-inhoud weg, menu weg; de shutter blijft dicht (keepCovered) of gaat open.
+    function close(returnFocus, keepCovered) {
+      if (!isOpen) return Promise.resolve();
+      isOpen = false;
+      setA11y(false);
+      if (returnFocus !== false) toggle.focus({ preventScroll: true });
+      if (!keepCovered) lock(false);
+
+      if (!gsap || reduce) {
+        showMenu(false);
+        if (keepCovered) { setCovered(); return Promise.resolve(); }
+        if (gsap) gsap.set(panels, { scaleY: 0 });
+        setDark(false);
+        return Promise.resolve();
+      }
+
+      if (tl) tl.kill();
+      setCovered(); // panelen staan (onzichtbaar) dicht achter het menu
+      tl = gsap.timeline()
+        .to(linkParts, { yPercent: -120, duration: T.out, stagger: 0.02, ease: 'power2.in' }, 0)
+        .to(fades, { autoAlpha: 0, duration: T.out * 0.8 }, 0)
+        .call(function () { showMenu(false); });
+      if (!keepCovered) tl.add(reveal());
+      return tl.then ? tl.then() : Promise.resolve();
     }
 
     toggle.addEventListener('click', function (event) {
@@ -174,16 +222,39 @@
       }
     });
 
-    // Klik op een link in het menu: menu sluiten (belangrijk voor ankers op dezelfde pagina).
+    // Klikken in het menu:
+    // - link naar een andere pagina met Barba actief: de paginaovergang sluit het menu (zie initTransitions);
+    // - link naar deze pagina / een anker / zonder Barba: menu gewoon sluiten;
+    // - klik op een lege plek in het menu: menu sluiten.
     menu.addEventListener('click', function (event) {
-      if (event.target.closest('a[href]')) close(false);
+      var link = event.target.closest('a[href]');
+      if (!link) {
+        close();
+        return;
+      }
+      if (transitionsActive && isOtherPage(link)) return;
+      close(false);
     });
 
     return {
       open: open,
       close: close,
-      isOpen: function () { return isOpen; }
+      isOpen: function () { return isOpen; },
+      cover: cover,
+      reveal: reveal,
+      setCovered: setCovered,
+      lock: lock
     };
+  }
+
+  // Is dit een link naar een andere pagina op deze site (dus een Barba-overgang)?
+  function isOtherPage(link) {
+    if (link.target && link.target !== '_self') return false;
+    if (link.hasAttribute('download') || link.closest('[data-barba-prevent]')) return false;
+    var url;
+    try { url = new URL(link.href, location.href); } catch (e) { return false; }
+    if (url.origin !== location.origin) return false;
+    return url.pathname !== location.pathname || url.search !== location.search;
   }
 
   /* ------------------------------------------------------------------
@@ -264,26 +335,93 @@
   }
 
   /* ------------------------------------------------------------------
-   * Init + API voor pagina-overgangen (Barba.js)
-   * De navbar staat buiten [data-barba="container"] en blijft dus tussen pagina's
-   * bestaan: alles wordt maar één keer gekoppeld.
-   * window.MentingNav = { open(), close(returnFocus), isOpen(), update() }
-   * Is Barba aanwezig, dan sluit het menu bij vertrek en wordt de logo-kleur
-   * na de wissel opnieuw bepaald. Anders zelf aanroepen in de Barba-hooks.
+   * Paginaovergangen (Barba.js) met de shutter uit de navbar
+   * Markup (per pagina in Webflow):
+   *   <body data-barba="wrapper">
+   *     Navbar-component (blijft staan tussen pagina's)
+   *     <main data-barba="container" data-barba-namespace="…">  pagina-inhoud + footer
+   * Vertrek: shutter dicht (of: staat het menu open, dan verdwijnt alleen de menu-inhoud
+   *          en blijft de shutter dicht staan). Daarna wisselt de pagina erachter.
+   * Aankomst: bovenaan de nieuwe pagina, Webflow opnieuw initialiseren, shutter open.
+   * Niet via Barba: links naar dezelfde pagina/ankers, nieuwe tabbladen, downloads,
+   * externe links en alles met [data-barba-prevent].
+   * Barba en CustomEase worden in de site-footer vóór dit bestand geladen.
    * ------------------------------------------------------------------ */
-  function connectBarba(nav) {
+  var transitionsActive = false;
+
+  // Webflow na een paginawissel opnieuw laten koppelen (formulieren, interacties, sliders, …).
+  function reinitWebflow(doc) {
+    var pageId = doc && doc.documentElement.getAttribute('data-wf-page');
+    if (pageId) document.documentElement.setAttribute('data-wf-page', pageId);
+    var wf = window.Webflow;
+    if (!wf) return;
+    try {
+      wf.destroy();
+      wf.ready();
+      var ix2 = wf.require && wf.require('ix2');
+      if (ix2 && ix2.init) ix2.init();
+    } catch (e) { /* geen Webflow-modules op deze pagina */ }
+  }
+
+  // "Huidige pagina"-classes (w--current, aria-current) in de navbar gelijkzetten.
+  function syncNavCurrent(navbar, doc) {
+    if (!doc) return;
+    var next = doc.querySelectorAll('[data-navbar] [data-barba-update]');
+    var current = navbar.querySelectorAll('[data-barba-update]');
+    Array.prototype.forEach.call(current, function (el, i) {
+      var src = next[i];
+      if (!src) return;
+      el.setAttribute('class', src.getAttribute('class') || '');
+      var aria = src.getAttribute('aria-current');
+      if (aria !== null) el.setAttribute('aria-current', aria);
+      else el.removeAttribute('aria-current');
+    });
+  }
+
+  function initTransitions(navbar, nav, menuApi) {
     var barba = window.barba;
-    if (!barba || !barba.hooks || nav._barbaConnected) return;
-    nav._barbaConnected = true;
-    barba.hooks.beforeLeave(function () { nav.close(false); });
+    if (!barba || !window.gsap || !document.querySelector('[data-barba="container"]')) return;
+    if (!menuApi.cover) return;
+    transitionsActive = true;
+
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    var nextDoc = null;
+
+    barba.init({
+      debug: false,
+      timeout: 7000,
+      preventRunning: true,
+      prevent: function (data) {
+        return !isOtherPage(data.el);
+      },
+      transitions: [{
+        name: 'shutter',
+        leave: function () {
+          menuApi.lock(true);
+          if (menuApi.isOpen()) return menuApi.close(false, true);
+          return menuApi.cover().then();
+        },
+        beforeEnter: function (data) {
+          nextDoc = new DOMParser().parseFromString(data.next.html, 'text/html');
+          window.scrollTo(0, 0);
+          if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
+          syncNavCurrent(navbar, nextDoc);
+          reinitWebflow(nextDoc);
+          initBloemen();
+          initParallax();
+        },
+        enter: function () {
+          if (lenis) lenis.resize();
+          menuApi.lock(false);
+          return menuApi.reveal().then();
+        }
+      }]
+    });
+
     barba.hooks.after(function () {
-      if (lenis) {
-        lenis.scrollTo(0, { immediate: true, force: true });
-        lenis.resize();
-      }
+      if (lenis) lenis.resize();
       nav.update();
-      initBloemen();
-      initParallax();
+      nextDoc = null;
     });
   }
 
@@ -567,6 +705,7 @@
   }
 
   function init() {
+    initEase();
     initLenis();
     initBloemen();
     initParallax();
@@ -586,12 +725,24 @@
       open: menuApi.open || noop,
       close: menuApi.close || noop,
       isOpen: menuApi.isOpen || function () { return false; },
-      update: themeApi.update || noop,
-      connectBarba: function () { connectBarba(nav); }
+      update: themeApi.update || noop
     };
 
-    connectBarba(nav);
-    window.addEventListener('load', function () { connectBarba(nav); });
+    initTransitions(navbar, nav, menuApi);
+
+    // Link naar de pagina waar je al bent (zonder anker): niet herladen (dat geeft een witte flits),
+    // maar menu dicht en rustig naar boven scrollen.
+    document.addEventListener('click', function (event) {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var link = event.target.closest('a[href]');
+      if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+      var url;
+      try { url = new URL(link.href, location.href); } catch (e) { return; }
+      if (url.origin !== location.origin || url.pathname !== location.pathname || url.search !== location.search || url.hash) return;
+      event.preventDefault();
+      if (nav.isOpen()) nav.close(false);
+      if (lenis) lenis.scrollTo(0); else window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   }
 
   if (document.readyState === 'loading') {
