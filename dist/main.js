@@ -710,67 +710,175 @@
 
 
   /* ------------------------------------------------------------------
-   * Kaartenslider met pijlen (tijdlijn op Over ons).
+   * Kaartenslider (tijdlijn op Over ons).
    * Markup (Webflow):
    *   [data-slider]
-   *     [data-slider-track] (ook [data-drag-scroll], overflow-x: auto + scroll-snap)
-   *       [data-slider-item] ×n
+   *     [data-slider-track]                (overflow: hidden)
+   *       lijst (ol/ul) > [data-slider-item] ×n
    *     [data-slider-prev] / [data-slider-next]   (links met href="#")
-   * Pijl = één kaart verder, met dezelfde 'osmo'-curve als de rest van de site.
-   * Aan het begin/eind krijgt de pijl de combo-class is--disabled (Webflow).
+   * De lijst schuift met GSAP (transform) en dezelfde 'osmo'-curve als menu en paginaovergang.
+   * Actieve kaart krijgt combo is--active (Webflow), het jaartal daarin is--light.
+   * Pijlen aan begin/eind: combo is--disabled. Slepen, vegen, horizontaal scrollen
+   * en klikken op een kaart werken ook.
    * ------------------------------------------------------------------ */
+  var sliders = [];
+
   function initSliders(root) {
     var gsap = window.gsap;
+    sliders = sliders.filter(function (sl) {
+      if (document.documentElement.contains(sl.el)) return true;
+      sl.destroy();
+      return false;
+    });
+    if (!gsap) return;
     var scope = root || document;
+
     Array.prototype.forEach.call(scope.querySelectorAll('[data-slider]'), function (el) {
       if (el.hasAttribute('data-slider-ready')) return;
-      el.setAttribute('data-slider-ready', '');
       var track = el.querySelector('[data-slider-track]');
       var items = Array.prototype.slice.call(el.querySelectorAll('[data-slider-item]'));
+      if (!track || !items.length) return;
+      var list = items[0].parentElement;
+      el.setAttribute('data-slider-ready', '');
       var prev = el.querySelector('[data-slider-prev]');
       var next = el.querySelector('[data-slider-next]');
-      if (!track || !items.length) return;
+      var last = items.length - 1;
+      var index = 0;
+      var DURATION = 1;
 
-      function padLeft() { return parseFloat(getComputedStyle(track).paddingLeft) || 0; }
-      function maxLeft() { return track.scrollWidth - track.clientWidth; }
-      function update() {
-        var left = track.scrollLeft;
-        if (prev) prev.classList.toggle('is--disabled', left <= 2);
-        if (next) next.classList.toggle('is--disabled', left >= maxLeft() - 2);
+      function maxX() {
+        var cs = getComputedStyle(track);
+        var avail = track.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        return Math.max(0, list.scrollWidth - avail);
       }
-      function go(dir) {
-        var left = track.scrollLeft;
-        var pad = padLeft();
-        var positions = items.map(function (item) { return item.offsetLeft - track.offsetLeft - pad; });
-        var target;
-        if (dir > 0) {
-          target = positions.filter(function (x) { return x > left + 4; })[0];
-          if (target === undefined) target = maxLeft();
-        } else {
-          var before = positions.filter(function (x) { return x < left - 4; });
-          target = before.length ? before[before.length - 1] : 0;
+      function posOf(i) {
+        return Math.min(items[i].offsetLeft - items[0].offsetLeft, maxX());
+      }
+      function setActive(i) {
+        items.forEach(function (item, n) {
+          var on = n === i;
+          item.classList.toggle('is--active', on);
+          item.setAttribute('aria-current', on ? 'true' : 'false');
+          Array.prototype.forEach.call(item.querySelectorAll('.tijdlijn-card__year'), function (y) {
+            y.classList.toggle('is--light', on);
+          });
+        });
+        if (prev) { prev.classList.toggle('is--disabled', i === 0); prev.setAttribute('aria-disabled', i === 0 ? 'true' : 'false'); }
+        if (next) { next.classList.toggle('is--disabled', i === last); next.setAttribute('aria-disabled', i === last ? 'true' : 'false'); }
+      }
+      function goTo(i, instant) {
+        index = Math.max(0, Math.min(last, i));
+        setActive(index);
+        gsap.to(list, {
+          x: -posOf(index),
+          duration: instant ? 0 : DURATION,
+          ease: EASE,
+          overwrite: true
+        });
+      }
+      function nearest(x) {
+        var best = 0, dist = Infinity;
+        items.forEach(function (item, n) {
+          var d = Math.abs(posOf(n) - x);
+          if (d < dist) { dist = d; best = n; }
+        });
+        return best;
+      }
+
+      // Pijlen
+      function onPrev(event) { event.preventDefault(); event.stopPropagation(); goTo(index - 1); }
+      function onNext(event) { event.preventDefault(); event.stopPropagation(); goTo(index + 1); }
+      if (prev) prev.addEventListener('click', onPrev);
+      if (next) next.addEventListener('click', onNext);
+
+      // Slepen / vegen (muis en touch); verticaal scrollen blijft werken (touch-action: pan-y)
+      var drag = null;
+      var moved = false;
+      function onDown(event) {
+        if (event.button !== undefined && event.button !== 0) return;
+        drag = { x: event.clientX, y: event.clientY, start: gsap.getProperty(list, 'x'), axis: null };
+        moved = false;
+        gsap.killTweensOf(list);
+      }
+      function onMove(event) {
+        if (!drag) return;
+        var dx = event.clientX - drag.x;
+        var dy = event.clientY - drag.y;
+        if (!drag.axis) {
+          if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+          drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+          if (drag.axis === 'x') {
+            try { track.setPointerCapture(event.pointerId); } catch (e) {}
+            track.style.cursor = 'grabbing';
+          }
         }
-        target = Math.max(0, Math.min(maxLeft(), target));
-        if (!gsap) { track.scrollTo({ left: target, behavior: 'smooth' }); return; }
-        track.style.scrollSnapType = 'none';
-        gsap.to(track, {
-          scrollLeft: target, duration: 0.8, ease: EASE, overwrite: true,
-          onComplete: function () { track.style.scrollSnapType = ''; track.scrollLeft = target; update(); }
-        });
+        if (drag.axis !== 'x') return;
+        moved = true;
+        var x = drag.start + dx;
+        var min = -maxX();
+        // Zachte weerstand voorbij begin en eind
+        if (x > 0) x = x * 0.3;
+        else if (x < min) x = min + (x - min) * 0.3;
+        gsap.set(list, { x: x });
       }
-      function bind(btn, dir) {
-        if (!btn) return;
-        btn.addEventListener('click', function (event) {
-          event.preventDefault();
-          event.stopPropagation();
-          go(dir);
-        });
+      function onUp(event) {
+        if (!drag) return;
+        var wasX = drag.axis === 'x';
+        var dx = event.clientX - drag.x;
+        drag = null;
+        track.style.cursor = '';
+        if (!wasX) { if (!moved) return; }
+        var target = nearest(-gsap.getProperty(list, 'x'));
+        // Korte flinke veeg: altijd minstens één kaart verder
+        if (target === index && Math.abs(dx) > 40) target = index + (dx < 0 ? 1 : -1);
+        goTo(target);
       }
-      bind(prev, -1);
-      bind(next, 1);
-      track.addEventListener('scroll', update, { passive: true });
-      window.addEventListener('resize', update);
-      update();
+      track.addEventListener('pointerdown', onDown);
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+
+      // Klik op een kaart = die kaart actief (niet na slepen)
+      function onClick(event) {
+        if (moved) { event.preventDefault(); event.stopPropagation(); moved = false; return; }
+        var item = event.target.closest('[data-slider-item]');
+        if (item && items.indexOf(item) > -1) goTo(items.indexOf(item));
+      }
+      track.addEventListener('click', onClick, true);
+      track.addEventListener('dragstart', function (event) { event.preventDefault(); });
+
+      // Horizontaal scrollen met trackpad: één kaart per gebaar
+      var wheelLock = 0;
+      var wheelSum = 0;
+      function onWheel(event) {
+        if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+        event.preventDefault();
+        var now = Date.now();
+        if (now < wheelLock) return;
+        wheelSum += event.deltaX;
+        if (Math.abs(wheelSum) > 40) {
+          goTo(index + (wheelSum > 0 ? 1 : -1));
+          wheelSum = 0;
+          wheelLock = now + 700;
+        }
+      }
+      track.addEventListener('wheel', onWheel, { passive: false });
+
+      function onResize() { goTo(index, true); }
+      window.addEventListener('resize', onResize);
+
+      goTo(0, true);
+
+      sliders.push({
+        el: el,
+        destroy: function () {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+          window.removeEventListener('resize', onResize);
+          gsap.killTweensOf(list);
+        }
+      });
     });
   }
 

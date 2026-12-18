@@ -286,3 +286,28 @@ html.lenis {
 
 /* Tijdlijn (Over ons): scrollbalk verbergen in Chrome/Safari (Firefox: scrollbar-width in Webflow) */
 [data-drag-scroll]::-webkit-scrollbar { display: none; }
+
+/* ---------- Sliderknoppen (tijdlijn): zelfde gedrag als de menuknop ----------
+   Glasvlak staat in Webflow (.tijdlijn__arrow). Bij hover groeit een licht vierkantje op
+   en wordt de pijl donker, met dezelfde timing als de menuknop. */
+.tijdlijn__arrow {
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--nav-duration) var(--nav-ease), opacity var(--nav-duration) var(--nav-ease);
+}
+.tijdlijn__arrow::before {
+  content: "";
+  position: absolute;
+  inset: 0.3125em;
+  z-index: -1;
+  border-radius: 0.125em;
+  background-color: var(--_basis---logo--licht, #b8e0b9);
+  transform: scale(0);
+  transition: transform var(--nav-duration) var(--nav-ease);
+}
+.tijdlijn__arrow:hover::before,
+.tijdlijn__arrow:focus-visible::before { transform: scale(1); }
+.tijdlijn__arrow:hover,
+.tijdlijn__arrow:focus-visible { color: var(--_basis---logo--donker, #19391a); }
+.tijdlijn__arrow:active::before { transform: scale(0.9); }
+.tijdlijn__arrow svg { width: 1em; height: 1em; }
