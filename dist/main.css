@@ -166,6 +166,12 @@
 }
 
 /* ---------- Full page menu ---------- */
+/* Ruimte voor de scrollbalk altijd vasthouden: anders verdwijnt de scrollbalk bij
+   overflow: hidden en schuift de hele pagina (en de navbar) een stukje op. */
+html {
+  scrollbar-gutter: stable;
+}
+
 /* Pagina niet laten scrollen achter het open menu. */
 html.is-menu-locked,
 html.is-menu-locked body {

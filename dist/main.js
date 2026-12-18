@@ -133,7 +133,10 @@
     }
 
     toggle.addEventListener('click', function (event) {
+      // De knop is een link naar "#menu": zonder stopPropagation ziet Lenis (anchors: true)
+      // hem als anker en scrolt de pagina onder het menu naar boven (zichtbare sprong).
       event.preventDefault();
+      event.stopPropagation();
       if (isOpen) close(); else open();
     });
 
