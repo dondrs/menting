@@ -447,6 +447,9 @@
           initDragScroll();
           initSliders();
           initFooterParallax();
+          revealDelay = 0.75;
+          initReveals();
+          initToc();
         },
         enter: function (data) {
           if (lenis) lenis.resize();
@@ -728,6 +731,118 @@
    * en klikken op een kaart werken ook.
    * ------------------------------------------------------------------ */
   var sliders = [];
+
+  /* ------------------------------------------------------------------
+   * Binnenkomst-animatie + inhoudsopgave (juridische pagina's, herbruikbaar)
+   * Markup (Webflow):
+   *   [data-reveal]                    element schuift gemaskeerd omhoog in beeld (clip-path van onder,
+   *                                    zelfde gevoel als de menulinks: expo.out, kleine stagger)
+   *   [data-reveal-group]              alle [data-reveal] erin komen samen binnen, met stagger
+   *   [data-toc]                       lijst met ankerlinks (a[href^="#"]) naar secties met dat id
+   *     [data-toc-indicator]           balkje dat naar de actieve link schuift (osmo-ease)
+   * Actieve link krijgt class is--active (stijl in Webflow). Klik = zacht scrollen via Lenis.
+   * ------------------------------------------------------------------ */
+  var revealDelay = 0.25;   // eerste paginaload; na een paginaovergang wacht het op de shutter
+  var tocTriggers = [];
+
+  function initReveals(root) {
+    var gsap = window.gsap;
+    var ST = window.ScrollTrigger;
+    var scope = root || document;
+    var items = Array.prototype.slice.call(scope.querySelectorAll('[data-reveal]:not([data-reveal-ready])'));
+    if (!items.length) return;
+    var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!gsap || !ST || reduce) {
+      items.forEach(function (el) { el.setAttribute('data-reveal-ready', ''); el.style.opacity = 1; });
+      return;
+    }
+    gsap.registerPlugin(ST);
+    var HIDDEN = { opacity: 1, y: '1.5em', clipPath: 'inset(0% 0% 100% 0%)' };
+    var SHOWN = { y: 0, clipPath: 'inset(0% 0% -10% 0%)', duration: 0.9, ease: 'expo.out', clearProps: 'clipPath,transform' };
+    var delay = revealDelay;
+
+    // Groepen: samen binnen, onderste later
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-reveal-group]'), function (group) {
+      var els = Array.prototype.slice.call(group.querySelectorAll('[data-reveal]:not([data-reveal-ready])'));
+      if (!els.length) return;
+      els.forEach(function (el) { el.setAttribute('data-reveal-ready', ''); });
+      gsap.set(els, HIDDEN);
+      ST.create({
+        trigger: group, start: 'top 90%', once: true,
+        onEnter: function () { gsap.to(els, Object.assign({ stagger: 0.08, delay: delay }, SHOWN)); }
+      });
+    });
+    // Losse elementen: bij het in beeld scrollen
+    items.forEach(function (el) {
+      if (el.hasAttribute('data-reveal-ready')) return;
+      el.setAttribute('data-reveal-ready', '');
+      gsap.set(el, HIDDEN);
+      ST.create({
+        trigger: el, start: 'top 90%', once: true,
+        onEnter: function () { gsap.to(el, Object.assign({ delay: delay }, SHOWN)); }
+      });
+    });
+    // Na de eerste keer: elementen die later in beeld komen niet meer laten wachten
+    setTimeout(function () { delay = 0; }, 1200);
+  }
+
+  function initToc(root) {
+    var gsap = window.gsap;
+    var ST = window.ScrollTrigger;
+    tocTriggers = tocTriggers.filter(function (t) {
+      if (t.trigger && document.documentElement.contains(t.trigger)) return true;
+      t.kill();
+      return false;
+    });
+    var scope = root || document;
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-toc]'), function (toc) {
+      if (toc.hasAttribute('data-toc-ready')) return;
+      toc.setAttribute('data-toc-ready', '');
+      var indicator = toc.querySelector('[data-toc-indicator]');
+      var links = Array.prototype.slice.call(toc.querySelectorAll('a[href^="#"]'));
+      var current = null;
+
+      function setActive(link, instant) {
+        if (!link || link === current) return;
+        current = link;
+        links.forEach(function (l) { l.classList.toggle('is--active', l === link); });
+        if (indicator && gsap) {
+          gsap.to(indicator, {
+            y: link.offsetTop, height: link.offsetHeight, autoAlpha: 1,
+            duration: instant ? 0 : 0.6, ease: EASE, overwrite: true
+          });
+        }
+      }
+
+      links.forEach(function (link) {
+        var target = document.getElementById(link.getAttribute('href').slice(1));
+        if (!target) return;
+        // Klik: zacht scrollen met dezelfde curve als de rest van de site
+        link.addEventListener('click', function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          // Positie uit de layout (zonder transforms van een binnenkomst-animatie), min scroll-margin-top
+          var top = 0;
+          for (var n = target; n; n = n.offsetParent) top += n.offsetTop;
+          top -= parseFloat(getComputedStyle(target).scrollMarginTop || 0);
+          if (lenis) {
+            lenis.scrollTo(top, { duration: 1.2, easing: function (t) { return gsap ? gsap.parseEase(EASE)(t) : t; } });
+          } else {
+            window.scrollTo({ top: top, behavior: 'smooth' });
+          }
+          setActive(link);
+        });
+        if (!ST) return;
+        tocTriggers.push(ST.create({
+          trigger: target,
+          start: 'top 45%',
+          end: 'bottom 45%',
+          onToggle: function (self) { if (self.isActive) setActive(link); }
+        }));
+      });
+      setActive(links[0], true);
+    });
+  }
 
   /* ---------- CMS-lijsten: huidig item weglaten ----------
    Op een CMS-pagina (bijv. vacature) toont "Andere vacatures" niet de vacature waar je op staat.
@@ -1423,6 +1538,8 @@
     initSliders();
     initFooterParallax();
     initExcludeCurrent();
+    initReveals();
+    initToc();
     Array.prototype.forEach.call(document.querySelectorAll('[data-menu]'), function (menu) {
       menu.setAttribute('data-lenis-prevent', '');
     });

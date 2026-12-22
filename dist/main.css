@@ -508,3 +508,9 @@ html.lenis {
   line-height: 1.2;
 }
 .werkdag-rte > p:last-child { margin-bottom: 0; }
+
+/* ---------- Binnenkomst-animatie ([data-reveal], zie main.js) ----------
+   Webflow zet .w-mod-js op <html> zodra JS draait: dan pas verbergen, zodat de tekst
+   zonder JS gewoon zichtbaar blijft. main.js zet opacity terug en animeert. */
+.w-mod-js [data-reveal]:not([data-reveal-ready]) { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .w-mod-js [data-reveal] { opacity: 1 !important; } }
