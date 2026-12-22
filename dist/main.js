@@ -447,7 +447,7 @@
           initDragScroll();
           initSliders();
           initFooterParallax();
-          revealDelay = 0.15;
+          revealDelay = 0.35;
           initReveals();
           initToc();
         },
@@ -743,7 +743,7 @@
    *     [data-toc-indicator]           balkje dat naar de actieve link schuift (osmo-ease)
    * Actieve link krijgt class is--active (stijl in Webflow). Klik = zacht scrollen via Lenis.
    * ------------------------------------------------------------------ */
-  var revealDelay = 0.05;   // eerste paginaload; na een paginaovergang loopt het mee met het opengaan van de shutter
+  var revealDelay = 0.25;   // eerste paginaload; na een paginaovergang loopt het mee met het opengaan van de shutter
   var tocTriggers = [];
 
   function initReveals(root) {
