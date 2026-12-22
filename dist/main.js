@@ -735,6 +735,7 @@
   /* ------------------------------------------------------------------
    * Binnenkomst-animatie + inhoudsopgave (juridische pagina's, herbruikbaar)
    * Markup (Webflow):
+   *   [data-reveal="image"]            hero-foto zoomt rustig uit (scale 1.12 → 1)
    *   [data-reveal]                    element schuift gemaskeerd omhoog in beeld (clip-path van onder,
    *                                    zelfde gevoel als de menulinks: expo.out, kleine stagger)
    *   [data-reveal-group]              alle [data-reveal] erin komen samen binnen, met stagger
@@ -759,27 +760,39 @@
     gsap.registerPlugin(ST);
     var HIDDEN = { opacity: 1, y: '1.5em', clipPath: 'inset(0% 0% 100% 0%)' };
     var SHOWN = { y: 0, clipPath: 'inset(0% 0% -10% 0%)', duration: 0.9, ease: 'expo.out', clearProps: 'clipPath,transform' };
+    // data-reveal="image": foto zoomt rustig uit (geen masker), voor hero-beelden
+    var IMG_HIDDEN = { opacity: 1, scale: 1.12 };
+    var IMG_SHOWN = { scale: 1, duration: 1.6, ease: 'expo.out', clearProps: 'transform' };
     var delay = revealDelay;
+
+    function isImage(el) { return el.getAttribute('data-reveal') === 'image'; }
+    function hide(els) {
+      els.forEach(function (el) { el.setAttribute('data-reveal-ready', ''); gsap.set(el, isImage(el) ? IMG_HIDDEN : HIDDEN); });
+    }
+    function show(els, stagger) {
+      var imgs = els.filter(isImage);
+      var rest = els.filter(function (el) { return !isImage(el); });
+      if (imgs.length) gsap.to(imgs, Object.assign({ delay: delay }, IMG_SHOWN));
+      if (rest.length) gsap.to(rest, Object.assign({ stagger: stagger || 0, delay: delay + (imgs.length ? 0.1 : 0) }, SHOWN));
+    }
 
     // Groepen: samen binnen, onderste later
     Array.prototype.forEach.call(scope.querySelectorAll('[data-reveal-group]'), function (group) {
       var els = Array.prototype.slice.call(group.querySelectorAll('[data-reveal]:not([data-reveal-ready])'));
       if (!els.length) return;
-      els.forEach(function (el) { el.setAttribute('data-reveal-ready', ''); });
-      gsap.set(els, HIDDEN);
+      hide(els);
       ST.create({
         trigger: group, start: 'top 90%', once: true,
-        onEnter: function () { gsap.to(els, Object.assign({ stagger: 0.08, delay: delay }, SHOWN)); }
+        onEnter: function () { show(els, 0.08); }
       });
     });
     // Losse elementen: bij het in beeld scrollen
     items.forEach(function (el) {
       if (el.hasAttribute('data-reveal-ready')) return;
-      el.setAttribute('data-reveal-ready', '');
-      gsap.set(el, HIDDEN);
+      hide([el]);
       ST.create({
         trigger: el, start: 'top 90%', once: true,
-        onEnter: function () { gsap.to(el, Object.assign({ delay: delay }, SHOWN)); }
+        onEnter: function () { show([el]); }
       });
     });
     // Na de eerste keer: elementen die later in beeld komen niet meer laten wachten
