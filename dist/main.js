@@ -801,6 +801,7 @@
       var indicator = toc.querySelector('[data-toc-indicator]');
       var links = Array.prototype.slice.call(toc.querySelectorAll('a[href^="#"]'));
       var current = null;
+      var locked = false;   // tijdens een klik-scroll niet laten overschrijven door de scrolltriggers
 
       function setActive(link, instant) {
         if (!link || link === current) return;
@@ -826,7 +827,12 @@
           for (var n = target; n; n = n.offsetParent) top += n.offsetTop;
           top -= parseFloat(getComputedStyle(target).scrollMarginTop || 0);
           if (lenis) {
-            lenis.scrollTo(top, { duration: 1.2, easing: function (t) { return gsap ? gsap.parseEase(EASE)(t) : t; } });
+            locked = true;
+            lenis.scrollTo(top, {
+              duration: 1.2,
+              easing: function (t) { return gsap ? gsap.parseEase(EASE)(t) : t; },
+              onComplete: function () { locked = false; }
+            });
           } else {
             window.scrollTo({ top: top, behavior: 'smooth' });
           }
@@ -837,9 +843,20 @@
           trigger: target,
           start: 'top 45%',
           end: 'bottom 45%',
-          onToggle: function (self) { if (self.isActive) setActive(link); }
+          onToggle: function (self) { if (self.isActive && !locked) setActive(link); }
         }));
       });
+      // Onderaan de pagina kan het laatste artikel de lijn niet halen: dan het laatste actief maken
+      var last = links[links.length - 1];
+      var lastTarget = last && document.getElementById(last.getAttribute('href').slice(1));
+      if (ST && lastTarget) {
+        tocTriggers.push(ST.create({
+          trigger: lastTarget,
+          start: 'bottom bottom',
+          onEnter: function () { if (!locked) setActive(last); },
+          onLeaveBack: function () { if (!locked && links.length > 1) setActive(links[links.length - 2]); }
+        }));
+      }
       setActive(links[0], true);
     });
   }
