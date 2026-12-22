@@ -447,7 +447,7 @@
           initDragScroll();
           initSliders();
           initFooterParallax();
-          revealDelay = 0.75;
+          revealDelay = 0.15;
           initReveals();
           initToc();
         },
@@ -743,7 +743,7 @@
    *     [data-toc-indicator]           balkje dat naar de actieve link schuift (osmo-ease)
    * Actieve link krijgt class is--active (stijl in Webflow). Klik = zacht scrollen via Lenis.
    * ------------------------------------------------------------------ */
-  var revealDelay = 0.25;   // eerste paginaload; na een paginaovergang wacht het op de shutter
+  var revealDelay = 0.05;   // eerste paginaload; na een paginaovergang loopt het mee met het opengaan van de shutter
   var tocTriggers = [];
 
   function initReveals(root) {
@@ -773,7 +773,7 @@
       var imgs = els.filter(isImage);
       var rest = els.filter(function (el) { return !isImage(el); });
       if (imgs.length) gsap.to(imgs, Object.assign({ delay: delay }, IMG_SHOWN));
-      if (rest.length) gsap.to(rest, Object.assign({ stagger: stagger || 0, delay: delay + (imgs.length ? 0.1 : 0) }, SHOWN));
+      if (rest.length) gsap.to(rest, Object.assign({ stagger: stagger || 0, delay: delay }, SHOWN));
     }
 
     // Groepen: samen binnen, onderste later
